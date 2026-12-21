@@ -1,0 +1,83 @@
+// Build static textures once at launch, before creating the native window.
+import png;
+import io;
+import fs;
+import "../../../src/Frame.wang" as frame;
+import "../../../src/CardScene.wang" as scene;
+import "../../../src/Hand.wang" as hand;
+import "../../../src/HandView.wang" as hud;
+
+@Version("1")
+
+fn Save(img: frame.Image, path: string, rounded: bool) {
+    let w = img.w as int32;
+    let h = img.h as int32;
+    let raw = Bytes.New(w * h * 4);
+    var i: int32 = 0;
+    while (i < w * h) {
+        var alpha: int32 = 255;
+        if (rounded) {
+            let x = (i % w) as int64;
+            let y = (i / w) as int64;
+            if (!hand.InsideScaled(x - 100, y - 140, 100, 140, 2)) { alpha = 0; }
+        }
+        raw[i * 4] = img.rgb.Get(i * 3) as int32;
+        raw[i * 4 + 1] = img.rgb.Get(i * 3 + 1) as int32;
+        raw[i * 4 + 2] = img.rgb.Get(i * 3 + 2) as int32;
+        raw[i * 4 + 3] = alpha;
+        i += 1;
+    }
+    let data = png.encode_rgba8(raw, 0, w, h, w * 4, 4194304);
+    Assert(data.ok);
+    fs.write_byte_buf(path, data.data);
+}
+
+pub fn Bake() -> List<int64> {
+    let raw = fs.read_byte_buf("src/resources/starfall.png");
+    let a = png.decode_rgba8(raw, 0, raw.Len(), 8388608, 6290064);
+    Assert(a.ok && a.width == 1254 && a.height == 1254);
+    let sc = scene.ParseScene(io.read_all("src/resources/hand-scene.txt"));
+    Assert(sc.Ok && sc.Data.cards.Len() == 8);
+    let v = hud.Bake(sc.Data, 2, a);
+    let board = frame.ImageNew(720, 1280);
+    var none: List<int64> = List.New();
+    hud.Draw(board, v, hand.Deal(none, 3));
+    fs.mkdir_all("examples/HandWindow/build");
+    Save(board, "examples/HandWindow/build/board.png", false);
+    var id: int32 = 0;
+    while (id < 5) {
+        Save(v.faces.Get(id + 3), "examples/HandWindow/build/card-{id}.png", true);
+        id += 1;
+    }
+    return v.costs;
+}
+
+// wang-gui reads back a bottom-up 32-bit BGRX backbuffer with a 54-byte BMP header.
+pub fn CheckCapture(name: string, w: int64, h: int64) -> int64 {
+    let bytesIn = fs.read_byte_buf("examples/HandWindow/build/" + name + ".bmp");
+    Assert(bytesIn.Len() == 54 + w * h * 4);
+    Assert(bytesIn[0] == 66 && bytesIn[1] == 77 && bytesIn[10] == 54);
+    let img = frame.ImageNew(w, h);
+    var blue: int64 = 0;
+    var y: int64 = 0;
+    while (y < h) {
+        var x: int64 = 0;
+        while (x < w) {
+            let k = (54 + ((h - 1 - y) * w + x) * 4) as int32;
+            frame.Plot(img, x, y, bytesIn[k + 2] as int64, bytesIn[k + 1] as int64, bytesIn[k] as int64);
+            // The blue cost badges in the fan detect lost tint channels in the GPU pass.
+            if (y > h * 7 / 10 && bytesIn[k] > 155 && bytesIn[k + 1] > 70 && bytesIn[k + 2] < 120) {
+                blue += 1;
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    let lit = frame.Nonblack(img);
+    let hash = frame.FrameHash(img);
+    Assert(lit > w * h / 2);
+    if (name == "fan") { Assert(blue > 20); }
+    Save(img, "examples/HandWindow/build/" + name + ".png", false);
+    Io.Println("gpu {name}={hash} nonblack={lit} blue={blue}");
+    return hash;
+}

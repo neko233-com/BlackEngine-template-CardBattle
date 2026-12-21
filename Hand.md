@@ -1,5 +1,7 @@
 # Starfall 手牌回放
 
+[打开原生手牌窗口](examples/HandWindow/README.md)，使用独立的 wang-gui 依赖。
+
 在 CardBattle 仓库根目录用 PowerShell 7.7+ 运行。以下命令使用同级 BlackEngine 的进程守护和本机 Wang 编译器。执行当前目录里的源码，输出到本地 `build/hand/`。
 
 ```powershell
@@ -36,7 +38,7 @@ Invoke-BeProcess $exe @('--hand', 'down,1,180,520', 'move,1,211,323', 'cancel,1,
 - 原点在左上，逻辑视口为 360×640，Y 轴向下。等比缩放后先扣除留黑边距，再换算逻辑坐标。三路中心为 (70,306)、(180,306)、(290,306)。
 - 接入宿主时用 `Hand.Deal(costs, energy)` 初始化。一个发牌周期共用同一份有序费用表。每次输入以 `Hand.Step(state, costs, kind, pointer, x, y)` 的返回值替换当前状态。失焦时给正在捕获的指针发 `cancel`。
 - 支持 0–8 张手牌。按发牌顺序分配从 0 开始的 ID，出牌后其余 ID 保持不变。重叠位置先选最上层。未按住时 `move` 提起卡牌，按住后仅接受同一指针。每路只能放一张牌，越界、已占用或能量不足都不扣费。示例只展示一轮布阵。
-- 预览由 `HandView.Bake` 一次性准备卡面和背景，`HandView.Draw` 在同一帧缓冲上绘制。现有 3D 软件渲染器提供背景及程序化卡面，手牌界面用 2D 图层合成。当前交付覆盖输入回放和HUD 命中，桌面实时窗口、GPU、移动设备触控未验证。
+- 预览由 `HandView.Bake` 一次性准备卡面和背景，`HandView.Draw` 在同一帧缓冲上绘制。现有 3D 软件渲染器提供背景及程序化卡面，手牌界面用 2D 图层合成。此入口验证离线输入和 HUD 命中。独立窗口已在 Apple M4 上验证 GPU 回读和合成事件，真实鼠标与设备触控未验证。
 
 ## 资源
 
