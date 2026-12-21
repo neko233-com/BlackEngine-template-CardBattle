@@ -1,0 +1,91 @@
+import io;
+import fs;
+import png;
+import "Hand.wang" as hand;
+import "HandView.wang" as hud;
+import "CardScene.wang" as scene;
+import "Frame.wang" as frame;
+import "ImageIo.wang" as image_io;
+
+@Version("1")
+
+fn IsNumber(s: string) -> bool {
+    if (s.Len() < 1 || s.Len() > 8) { return false; }
+    var i: int32 = 0;
+    if (s.StartsWith("-")) { i += 1; }
+    if (i == s.Len()) { return false; }
+    while (i < s.Len()) {
+        if (!"0123456789".Contains(s.Substr(i, 1))) { return false; }
+        i += 1;
+    }
+    return true;
+}
+
+fn ValidEvent(arg: string) -> bool {
+    let fields = arg.Split(",");
+    if (fields.Len() != 4) { return false; }
+    let kind = fields.Get(0);
+    if (kind != "down" && kind != "move" && kind != "up" && kind != "cancel") { return false; }
+    if (!IsNumber(fields.Get(1)) || fields.Get(1).StartsWith("-")) { return false; }
+    return IsNumber(fields.Get(2)) && IsNumber(fields.Get(3));
+}
+
+fn Shot(view: hud.View, s: hand.State, img: frame.Image, name: string) {
+    hud.Draw(img, view, s);
+    let path = "build/hand/" + name + ".png";
+    image_io.SavePng(img, path);
+    let hash = frame.FrameHash(img);
+    let pixels = frame.Nonblack(img);
+    Io.Println("hand path={path} hash={hash} pixels={pixels} status={s.status} held={s.held} lanes={s.left},{s.middle},{s.right} energy={s.energy}");
+}
+
+pub fn Replay(args: [string]) -> bool {
+    var i: int32 = 1;
+    var prefix = "";
+    var atlas = new png.Decoded { ok: false, code: "classic", width: 0, height: 0, data: Bytes.New(0) };
+    if (args.Len() > 1 && args.Get(1) == "--classic") {
+        i = 2;
+        prefix = "classic-";
+    } else {
+        let raw = fs.read_byte_buf("src/resources/starfall.png");
+        atlas = png.decode_rgba8(raw, 0, raw.Len(), 8388608, 6290064);
+        if (!atlas.ok || atlas.width < 64 || atlas.height < 64) {
+            Io.Println("starfall atlas failed code={atlas.code}");
+            return false;
+        }
+    }
+    let first = i;
+    while (i < args.Len()) {
+        if (!ValidEvent(args.Get(i))) { return false; }
+        i += 1;
+    }
+    let parsed = scene.ParseScene(io.read_all("src/resources/hand-scene.txt"));
+    if (!parsed.Ok || parsed.Data.cards.Len() != 8) { return false; }
+    i = 0;
+    while (i < 8) {
+        let role = parsed.Data.cards.Get(i).owner;
+        if ((i < 3 && role != 1) || (i >= 3 && role != 2)) { return false; }
+        i += 1;
+    }
+    fs.mkdir_all("build/hand");
+    let view = hud.Bake(parsed.Data, 2, atlas);
+    let img = frame.ImageNew(720, 1280);
+    var s = hand.Deal(view.costs, 3);
+    if (args.Len() == first) {
+        Shot(view, s, img, prefix + "fan");
+        s = hand.Step(s, view.costs, "down", 1, 180, 520);
+        s = hand.Step(s, view.costs, "move", 1, 211, 323);
+        Shot(view, s, img, prefix + "drag");
+        s = hand.Step(s, view.costs, "up", 1, 180, 306);
+        Shot(view, s, img, prefix + "play");
+        return s.middle == 2 && s.energy == 1 && s.held == -1;
+    }
+    i = first;
+    while (i < args.Len()) {
+        let e = args.Get(i).Split(",");
+        s = hand.Step(s, view.costs, e.Get(0), e.Get(1).ToI64(), e.Get(2).ToI64(), e.Get(3).ToI64());
+        i += 1;
+    }
+    Shot(view, s, img, prefix + "replay");
+    return true;
+}

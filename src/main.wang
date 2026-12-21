@@ -3,10 +3,20 @@
 
 import "CardDemo.wang" as demo;
 import "Showcase.wang" as showcase;
+import "HandDemo.wang" as hand;
+import os;
 
 @Version("1")
 
 fn main() {
+    let args = Os.Args();
+    if (args.Len() > 0 && args.Get(0) == "--hand") {
+        if (!hand.Replay(args)) {
+            Io.Println("hand replay failed. Check hand scene and atlas. Usage: --hand [--classic] [down,1,180,520 move,1,211,323 up,1,180,306]");
+            os.exit(1);
+        }
+        return;
+    }
     let r = demo.RunDemo(true);
     if (!r.ok) {
         Io.Println("cardbattle-template failed error={r.error}");

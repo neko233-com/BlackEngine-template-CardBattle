@@ -1,0 +1,106 @@
+import "../src/Hand.wang" as hand;
+
+fn Costs() -> List<int64> {
+    var costs: List<int64> = List.New();
+    costs.Push(1); costs.Push(4); costs.Push(2); costs.Push(0); costs.Push(3);
+    return costs;
+}
+
+@Test
+fn FanLayoutAndOverlap() {
+    let s = hand.Deal(Costs(), 3);
+    AssertEq(hand.Fan(s, 2).x, 180);
+    AssertEq(hand.Fan(s, 0).y, hand.Fan(s, 4).y);
+    AssertEq(hand.Pick(s, 140, 520), 2);
+    AssertEq(hand.Pick(s, 180, 520), 2);
+    AssertEq(hand.Pick(s, 140, 300), -1);
+    Assert(!hand.Inside(49, 69, 50, 70));
+    AssertEq(hand.Target(22, 240), -1);
+    AssertEq(hand.Target(180, 306), 1);
+    AssertEq(hand.Target(125, 306), -1);
+}
+
+@Test
+fn HoverBringsCardAboveItsNeighbour() {
+    let c = Costs();
+    let s = hand.Deal(c, 3);
+    let hover = hand.Step(s, c, "move", 7, 110, 520);
+    AssertEq(hover.focus, 1);
+    AssertEq(hand.Pick(s, 150, 520), 2);
+    AssertEq(hand.Pick(hover, 150, 520), 1);
+    AssertEq(hand.Step(hover, c, "down", 7, 150, 520).held, 1);
+    AssertEq(hand.Step(hover, c, "cancel", 7, 0, 0).focus, -1);
+    AssertEq(hand.Step(hover, c, "move", 7, 50, 100).focus, -1);
+}
+
+@Test
+fn CaptureCancelAndOutside() {
+    let c = Costs();
+    let s = hand.Deal(c, 3);
+    let drag = hand.Step(s, c, "down", 5, 140, 520);
+    let other = hand.Step(drag, c, "up", 6, 70, 306);
+    AssertEq(other.held, 2);
+    AssertEq(hand.Step(other, c, "down", 7, 290, 544).pointer, 5);
+    let moved = hand.Step(other, c, "move", 5, 70, 306);
+    AssertEq(moved.x, 70);
+    AssertEq(hand.Preview(moved, c, 70, 306), "play");
+    let cancel = hand.Step(moved, c, "cancel", 5, 70, 306);
+    AssertEq(cancel.left, -1);
+    AssertEq(cancel.energy, 3);
+    AssertEq(cancel.pointer, -1);
+    AssertEq(hand.Pick(cancel, 140, 520), 2);
+    let miss = hand.Step(moved, c, "up", 5, -10, 318);
+    AssertEq(miss.status, "outside");
+    AssertEq(miss.energy, 3);
+    AssertEq(miss.held, -1);
+}
+
+@Test
+fn ReplayAndAtomicPlay() {
+    let c = Costs();
+    let s = hand.Deal(c, 3);
+    let drag = hand.Step(s, c, "down", 0, 140, 520);
+    let a = hand.Step(drag, c, "up", 0, 180, 306);
+    let b = hand.Step(drag, c, "up", 0, 180, 306);
+    AssertEq(drag.energy, 3);
+    AssertEq(a.energy, 1);
+    AssertEq(a.energy, b.energy);
+    AssertEq(a.middle, 2);
+    AssertEq(a.middle, b.middle);
+    Assert(!hand.InHand(a, 2));
+    AssertEq(hand.Fan(a, 3).x, 216);
+    AssertEq(hand.Step(a, c, "up", 0, 70, 306).left, -1);
+    let poor = hand.Step(a, c, "down", 1, 294, 544);
+    let denied = hand.Step(poor, c, "up", 1, 290, 306);
+    AssertEq(denied.status, "energy");
+    AssertEq(denied.right, -1);
+    AssertEq(denied.held, -1);
+    let free = hand.Step(denied, c, "down", 3, 218, 522);
+    let occupied = hand.Step(free, c, "up", 3, 180, 306);
+    AssertEq(occupied.status, "occupied");
+    AssertEq(occupied.middle, 2);
+    AssertEq(occupied.energy, 1);
+    let played = hand.Step(free, c, "up", 3, 290, 306);
+    AssertEq(played.right, 3);
+    AssertEq(played.energy, 1);
+}
+
+@Test
+fn BoundsAndReflow() {
+    var costs: List<int64> = List.New();
+    AssertEq(hand.Pick(hand.Deal(costs, 0), 180, 520), -1);
+    var n: int64 = 0;
+    while (n < 8) {
+        costs.Push(n);
+        n += 1;
+        let s = hand.Deal(costs, 5);
+        var i: int64 = 0;
+        while (i < n) {
+            let p = hand.Fan(s, i);
+            AssertEq(hand.Pick(s, p.x - 34, p.y), i);
+            i += 1;
+        }
+    }
+    costs.Push(0);
+    AssertEq(hand.Deal(costs, 3).status, "bad_deal");
+}

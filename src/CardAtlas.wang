@@ -1,0 +1,102 @@
+// Four opaque full-bleed illustrations. Render-time chrome is independent of the asset.
+import png;
+import "Frame.wang" as frame;
+import "CardRender.wang" as render;
+import "CardScene.wang" as scene;
+
+@Version("1")
+
+fn Sample(data: bytes, i: int64) -> int64 {
+    let k = i as int32;
+    return frame.PackRgb(data[k] as int64, data[k + 1] as int64, data[k + 2] as int64);
+}
+
+fn Art(a: png.Decoded, tile: int64, u: float64, v: float64) -> int64 {
+    let width = a.width as int64;
+    let height = a.height as int64;
+    // Keep the sampling footprint inside its quadrant, including the bilinear fringe.
+    let fx = (width / 2 - 10) as float64 * u + 4.0;
+    let fy = (height / 2 - 10) as float64 * v + 4.0;
+    let x = fx as int64;
+    let y = fy as int64;
+    let dx = fx - (x as float64);
+    let dy = fy - (y as float64);
+    let i = ((y + tile / 2 * (height / 2)) * width + x + tile % 2 * (width / 2)) * 4;
+    let j = i + width * 4;
+    let top = frame.LerpRgb(Sample(a.data, i), Sample(a.data, i + 4), dx);
+    let bottom = frame.LerpRgb(Sample(a.data, j), Sample(a.data, j + 4), dx);
+    return frame.LerpRgb(top, bottom, dy);
+}
+
+fn Min(a: float64, b: float64) -> float64 { if (a < b) { return a; } return b; }
+fn Abs(a: float64) -> float64 { if (a < 0.0) { return -a; } return a; }
+
+fn Badge(img: frame.Image, cx: int64, cy: int64, digit: int64, top: int64, bottom: int64, m: int64) {
+    var y = -13 * m;
+    while (y < 13 * m) {
+        var x = -13 * m;
+        while (x < 13 * m) {
+            let u = ((x as float64) + 0.5) / (m as float64);
+            let v = ((y as float64) + 0.5) / (m as float64);
+            let d = Math.Sqrt(u * u + v * v);
+            if (d <= 12.8) {
+                var ink = frame.PackRgb(10, 17, 36);
+                if (d < 11.8) { ink = frame.LerpRgb(frame.PackRgb(255, 246, 190), frame.PackRgb(183, 121, 54), (v + 12.0) / 25.0); }
+                if (d < 10.5) { ink = frame.PackRgb(13, 18, 36); }
+                if (d < 9.7) {
+                    ink = frame.LerpRgb(top, bottom, 0.5 + v * 0.052);
+                    if (d > 8.6) { ink = frame.LerpRgb(ink, top, 0.56); }
+                    var size = 2.45;
+                    if (digit > 9) { size = 1.8; }
+                    if (render.NumberPixel(digit, u, -v + 0.8, 0.0, 0.0, size, 2.6)) { ink = 0; }
+                    if (render.NumberPixel(digit, u, -v, 0.0, 0.0, size, 2.6)) { ink = 16777215; }
+                }
+                frame.Plot(img, cx + x, cy + y, frame.Red(ink), frame.Green(ink), frame.Blue(ink));
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+}
+
+pub fn Paint(img: frame.Image, c: scene.Card, a: png.Decoded, m: int64) {
+    var tile: int64 = 0;
+    if (c.style == 0) { tile = 1; }
+    if (c.style == 4) { tile = 2; }
+    if (c.style == 3) { tile = 3; }
+    let navy = frame.PackRgb(8, 18, 39);
+    let brass = frame.PackRgb(153, 102, 51);
+    let ivory = frame.PackRgb(255, 240, 182);
+    var y: int64 = 0;
+    while (y < img.h) {
+        var x: int64 = 0;
+        while (x < img.w) {
+            let u = ((x as float64) + 0.5) / (m as float64);
+            let v = ((y as float64) + 0.5) / (m as float64);
+            let dx = 50.0 - Abs(u - 50.0);
+            let dy = 70.0 - Abs(v - 70.0);
+            let edge = Min(Min(dx, dy), (dx + dy - 5.0) * 0.707);
+            let gold = frame.LerpRgb(brass, ivory, 0.6 + 0.4 * Math.Cos(u * 0.084 + v * 0.076));
+            var ink = navy;
+            if (edge >= 3.0 && v < 110.0) {
+                var tx = (u - 3.0) / 94.0;
+                if (c.owner == 1) { tx = 1.0 - tx; }
+                ink = Art(a, tile, tx, (v - 3.0) / 107.0);
+                ink = frame.LerpRgb(ink, navy, (v - 85.0) / 26.0);
+            }
+            if (edge >= 3.0 && v >= 106.0) {
+                ink = frame.LerpRgb(navy, frame.PackRgb(38, 58, 90), (v - 106.0) / 32.0);
+                if (v < 107.0 || (v > 124.0 && v < 124.7)) { ink = gold; }
+                if (v > 126.0 && Abs(u - 45.0) + Abs(v - 131.0) < 3.7) { ink = gold; }
+                if (v > 130.4 && v < 131.6 && u > 12.0 && u < 77.0) { ink = brass; }
+            }
+            if ((edge > 0.7 && edge < 2.1) || (edge > 3.1 && edge < 3.8)) { ink = gold; }
+            if (edge > 3.8 && dx + dy < 17.0 && Abs(dx - dy) < 1.3) { ink = ivory; }
+            frame.Plot(img, x, y, frame.Red(ink), frame.Green(ink), frame.Blue(ink));
+            x += 1;
+        }
+        y += 1;
+    }
+    Badge(img, 13 * m, 13 * m, c.cost, frame.PackRgb(34, 163, 224), frame.PackRgb(15, 44, 111), m);
+    Badge(img, 87 * m, 126 * m, c.power, frame.PackRgb(225, 74, 81), frame.PackRgb(103, 17, 48), m);
+}

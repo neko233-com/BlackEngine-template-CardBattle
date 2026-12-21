@@ -1,5 +1,7 @@
 # BlackEngine-template-CardBattle
 
+The [Starfall hand replay](Hand.md) adds a portrait card fan, hover, single-pointer drag, cancellation and energy-checked play into three lanes. Run the native sample with `--hand` for the illustrated deck or `--hand --classic` for the procedural comparison.
+
 Self-contained pure-Wang 3D card battle template: a three-lane arena, perspective camera, oriented thin-box cards with real thickness edges, mid-flip card sweep, procedural multi-style card faces and backs, booster-pack packaging, per-card border auras, rarity frames, foil holo sheen, stat orbs with bitmap digits, glow lanes and soft floor shadows, spider-silk bindings, per-lane / global play FX, 3D card-interaction pose, and 3D draw-card / pack-opening animations. No GPU, no FFI, no filesystem inside the renderer; it only reads a text scene and writes PNG screenshots with stored DEFLATE.
 
 ## Card styles

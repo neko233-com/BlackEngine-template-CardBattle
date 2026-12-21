@@ -1,0 +1,39 @@
+import png;
+import "../src/CardAtlas.wang" as art;
+import "../src/CardScene.wang" as scene;
+import "../src/Frame.wang" as frame;
+
+@Test
+fn AtlasQuadrantsAndChrome() {
+    let rgba = Bytes.New(16384);
+    var i: int32 = 0;
+    while (i < 4096) {
+        rgba[i * 4] = (i % 64) / 32 * 150;
+        rgba[i * 4 + 1] = (i / 2048) * 170;
+        rgba[i * 4 + 2] = 70;
+        rgba[i * 4 + 3] = 255;
+        i += 1;
+    }
+    let encoded = png.encode_rgba8(rgba, 0, 64, 64, 256, 65536);
+    Assert(encoded.ok);
+    let a = png.decode_rgba8(encoded.data, 0, encoded.data.Len(), 65536, 65536);
+    Assert(a.ok);
+    let img = frame.ImageNew(100, 140);
+    let c = scene.DefaultScene().cards.Get(0);
+    c.style = 4;
+    art.Paint(img, c, a, 1);
+    AssertEq(frame.GetPixel(img, 50, 62), frame.PackRgb(0, 170, 70));
+    AssertEq(frame.GetPixel(img, 5, 40), frame.PackRgb(0, 170, 70));
+    AssertEq(frame.GetPixel(img, 94, 40), frame.PackRgb(0, 170, 70));
+    Assert(frame.GetPixel(img, 13, 13) != frame.GetPixel(img, 50, 62));
+    Assert(frame.GetPixel(img, 87, 126) != frame.GetPixel(img, 50, 62));
+    c.style = 3;
+    art.Paint(img, c, a, 1);
+    AssertEq(frame.GetPixel(img, 50, 62), frame.PackRgb(150, 170, 70));
+    c.style = 1;
+    art.Paint(img, c, a, 1);
+    AssertEq(frame.GetPixel(img, 50, 62), frame.PackRgb(0, 0, 70));
+    c.style = 0;
+    art.Paint(img, c, a, 1);
+    AssertEq(frame.GetPixel(img, 50, 62), frame.PackRgb(150, 0, 70));
+}

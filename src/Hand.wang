@@ -1,0 +1,176 @@
+// Ordered events in a 360 x 640 portrait viewport. Card IDs index the initial deal.
+@Version("1")
+
+pub class State {
+    count: int64;
+    energy: int64;
+    left: int64; middle: int64; right: int64;
+    pointer: int64; held: int64; focus: int64;
+    x: int64; y: int64;
+    status: string;
+}
+
+pub class Pose {
+    x: int64; y: int64;
+    tilt: int64; // tangent scaled by 1000, positive clockwise
+}
+
+pub fn Deal(costs: List<int64>, energy: int64) -> State {
+    let s = new State { count: costs.Len() as int64, energy: energy,
+        left: -1, middle: -1, right: -1, pointer: -1, held: -1, focus: -1, x: 0, y: 0, status: "ready" };
+    if (s.count > 8 || energy < 0) { s.status = "bad_deal"; }
+    var i: int32 = 0;
+    while (i < costs.Len()) {
+        if (costs.Get(i) < 0) { s.status = "bad_deal"; }
+        i += 1;
+    }
+    if (s.status == "bad_deal") { s.count = 0; }
+    return s;
+}
+
+pub fn Lane(s: State, lane: int64) -> int64 {
+    if (lane == 0) { return s.left; }
+    if (lane == 1) { return s.middle; }
+    if (lane == 2) { return s.right; }
+    return -1;
+}
+
+pub fn InHand(s: State, id: int64) -> bool {
+    return id >= 0 && id < s.count && s.left != id && s.middle != id && s.right != id;
+}
+
+pub fn Fan(s: State, id: int64) -> Pose {
+    var n = s.count;
+    var index = id;
+    var lane: int64 = 0;
+    while (lane < 3) {
+        let played = Lane(s, lane);
+        if (played >= 0) {
+            n -= 1;
+            if (played < id) { index -= 1; }
+        }
+        lane += 1;
+    }
+    var spacing: int64 = 72;
+    if (n > 4) { spacing = 216 / (n - 1); }
+    let dx = (index * 2 - n + 1) * spacing / 2;
+    return new Pose { x: 180 + dx, y: 520 + dx * dx / 540, tilt: dx * 2 };
+}
+
+// Invert the same tilt matrix in rendering and picking. Keep all decisions integral.
+pub fn LocalX(p: Pose, x: int64, y: int64) -> int64 {
+    return ((x - p.x) * 1000 + (y - p.y) * p.tilt) * 1000 / (1000000 + p.tilt * p.tilt);
+}
+
+pub fn LocalY(p: Pose, x: int64, y: int64) -> int64 {
+    return ((y - p.y) * 1000 - (x - p.x) * p.tilt) * 1000 / (1000000 + p.tilt * p.tilt);
+}
+
+pub fn Inside(u: int64, v: int64, halfW: int64, halfH: int64) -> bool {
+    return InsideScaled(u, v, halfW, halfH, 1);
+}
+
+pub fn InsideScaled(u: int64, v: int64, halfW: int64, halfH: int64, scale: int64) -> bool {
+    if (u < -halfW || u >= halfW || v < -halfH || v >= halfH) { return false; }
+    var dx = u;
+    var dy = v;
+    if (dx < 0) { dx = -dx - 1; }
+    if (dy < 0) { dy = -dy - 1; }
+    dx = dx - halfW + 8 * scale;
+    dy = dy - halfH + 8 * scale;
+    return dx <= 0 || dy <= 0 || dx * dx + dy * dy <= 56 * scale * scale;
+}
+
+pub fn Raised(s: State) -> Pose {
+    return new Pose { x: Fan(s, s.focus).x, y: 512, tilt: 0 };
+}
+
+pub fn Pick(s: State, x: int64, y: int64) -> int64 {
+    if (x < 0 || y < 0 || x >= 360 || y >= 640) { return -1; }
+    if (s.focus >= 0) {
+        let top = Raised(s);
+        if (Inside(x - top.x, y - top.y, 56, 78)) { return s.focus; }
+    }
+    var id = s.count;
+    while (id > 0) {
+        id -= 1;
+        if (InHand(s, id)) {
+            let p = Fan(s, id);
+            if (Inside(LocalX(p, x, y), LocalY(p, x, y), 50, 70)) { return id; }
+        }
+    }
+    return -1;
+}
+
+pub fn Slot(lane: int64) -> Pose {
+    return new Pose { x: 70 + 110 * lane, y: 306, tilt: 0 };
+}
+
+pub fn Target(x: int64, y: int64) -> int64 {
+    if (x < 0 || y < 0 || x >= 360 || y >= 640) { return -1; }
+    var i: int64 = 0;
+    while (i < 3) {
+        let p = Slot(i);
+        if (Inside(x - p.x, y - p.y, 48, 66)) { return i; }
+        i += 1;
+    }
+    return -1;
+}
+
+pub fn Preview(s: State, costs: List<int64>, x: int64, y: int64) -> string {
+    let lane = Target(x, y);
+    if (lane < 0) { return "outside"; }
+    if (Lane(s, lane) >= 0) { return "occupied"; }
+    if (!InHand(s, s.held) || costs.Len() != s.count) { return "invalid"; }
+    let cost = costs.Get(s.held as int32);
+    if (cost < 0 || cost > s.energy) { return "energy"; }
+    return "play";
+}
+
+// The caller keeps the same ordered cost table for a deal. A rejected up still releases capture.
+pub fn Step(s: State, costs: List<int64>, kind: string, pointer: int64, x: int64, y: int64) -> State {
+    let next = new State { count: s.count, energy: s.energy,
+        left: s.left, middle: s.middle, right: s.right, pointer: s.pointer,
+        held: s.held, focus: s.focus, x: s.x, y: s.y, status: s.status };
+    if (pointer < 0 || s.status == "bad_deal") { return next; }
+    if (s.held < 0 && kind == "move") {
+        next.focus = Pick(s, x, y);
+        return next;
+    }
+    if (s.held < 0 && kind == "cancel") { next.focus = -1; return next; }
+    if (kind == "down" && s.held < 0) {
+        let id = Pick(s, x, y);
+        next.focus = -1;
+        if (id >= 0) {
+            next.held = id;
+            next.pointer = pointer;
+            next.x = x;
+            next.y = y;
+            next.status = "drag";
+        }
+        return next;
+    }
+    if (s.pointer != pointer) { return next; }
+    if (kind == "move") {
+        next.x = x;
+        next.y = y;
+        return next;
+    }
+    if (kind != "up" && kind != "cancel") { return next; }
+    next.held = -1;
+    next.pointer = -1;
+    next.x = 0;
+    next.y = 0;
+    next.status = "cancel";
+    if (kind == "up") {
+        next.status = Preview(s, costs, x, y);
+        if (next.status == "play") {
+            let lane = Target(x, y);
+            if (lane == 0) { next.left = s.held; }
+            if (lane == 1) { next.middle = s.held; }
+            if (lane == 2) { next.right = s.held; }
+            next.energy -= costs.Get(s.held as int32);
+        }
+    }
+    return next;
+}
