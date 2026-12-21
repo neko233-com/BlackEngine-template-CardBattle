@@ -1,0 +1,281 @@
+// Native-only OpenGL contract probe. Run from examples/HandWindow.
+import gui;
+import png;
+import checksum;
+import "../src/Enchant.wang" as enchant;
+
+@Version("1")
+
+fn Read(v: gui.Ui, name: string, save: bool) -> bytes {
+    Assert(v.capture_path == "build/fx-test/{name}.bmp");
+    gui.present(v);
+    let raw = Sys.FsReadByteBuf("build/fx-test/{name}.bmp");
+    let w = v.width as int32;
+    let h = v.height as int32;
+    Assert(raw.Len() == w*h*4+54 && raw[0] == 66 && raw[1] == 77);
+    let pixels = Bytes.New(w*h*4);
+    var y: int32 = 0;
+    while (y < h) {
+        var x: int32 = 0;
+        while (x < w) {
+            let p = 54 + 4*((h-1-y)*w+x);
+            let i = 4*(y*w+x);
+            pixels[i]=raw[p+2];
+            pixels[i+1]=raw[p+1];
+            pixels[i+2]=raw[p];
+            pixels[i+3]=255;
+            x+=1;
+        }
+        y+=1;
+    }
+    if (save) {
+        let encoded = png.encode_rgba8(pixels,0,w,h,4*w,33554432);
+        Assert(encoded.ok);
+        let result = Sys.FsWriteByteBuf("build/fx-test/{name}.png",encoded.data);
+        Assert(Json.AsBool(Json.Get(result,"ok")));
+    }
+    Io.Println(name+" crc="+ToString(checksum.crc32(pixels)));
+    return pixels;
+}
+
+fn State(key: int64) -> int64 {
+    let p = Ptr.Alloc(4);
+    if (key == 0x2200) { Ptr.CallVoid(gui.gl_proc("glGetTexEnviv"),0x2300,key,p); }
+    else { Ptr.CallVoid(gui.gl_proc("glGetIntegerv"),key,p); }
+    let n = Ptr.LoadI32(p);
+    Ptr.Free(p);
+    return n;
+}
+
+// A neutral plate isolates particle colours from the illustration and makes
+// gem alignment visible. Tests never depend on baked game files.
+fn Plate(v: gui.Ui) -> gui.Texture {
+    let pixels = Bytes.New(200*280*4);
+    var y: int32 = 0;
+    while (y<280) {
+        var x: int32 = 0;
+        while (x<200) {
+            let k = (y*200+x)*4;
+            let dx = x-100;
+            let dy = y-122;
+            let lift = 190000/(8000+dx*dx+dy*dy);
+            pixels[k] = 9+lift/2;
+            pixels[k+1] = 14+lift/2;
+            pixels[k+2] = 27+lift;
+            pixels[k+3] = 255;
+            let a = (x-24)*(x-24)+(y-28)*(y-28);
+            let b = (x-176)*(x-176)+(y-252)*(y-252);
+            if (x<2 || y<2 || x>=198 || y>=278 || (a>=168 && a<=232) || (b>=168 && b<=232)) {
+                pixels[k] = 137;
+                pixels[k+1] = 116;
+                pixels[k+2] = 86;
+            }
+            x+=1;
+        }
+        y+=1;
+    }
+    let image = png.encode_rgba8(pixels,0,200,280,800,300000);
+    Assert(image.ok);
+    let file = "build/fx-test/plate.png";
+    Assert(Json.AsBool(Json.Get(Sys.FsWriteByteBuf(file,image.data),"ok")));
+    return gui.texture_for(v,file);
+}
+
+fn Frame(v: gui.Ui, fx: enchant.Effects, texture: gui.Texture, name: string, ms: int64) -> bytes {
+    gui.begin(v);
+    Ptr.CallVoid(gui.gl_proc("glPushAttrib"),0x40000);
+    Ptr.CallVoid(gui.gl_proc("glTexEnvi"),0x2300,0x2200,0x1e01);
+    let cw = v.width/4;
+    let ch = v.height/2;
+    let w = Math.Imin(cw*4/5,ch*4/7);
+    let h = w*7/5;
+    gui.box(v,0,0,v.width,v.height,0x060912);
+    var i: int64 = 0;
+    while (i < 8) {
+        let x = (i%4)*cw+cw/2;
+        let y = (i/4)*ch+ch/2;
+        var tilt = 0.0;
+        if (name == "tilt") { tilt = ((i%4) as float64)*0.1-0.15; }
+        let px = x as float64;
+        let py = y as float64;
+        let hw = (w as float64)*0.5;
+        let hh = (h as float64)*0.5;
+        let dx = hh*tilt;
+        let dy = hw*tilt;
+        gui.regions_begin(v,texture,false);
+        Assert(gui.projective_region(v,texture,0,0,texture.width,texture.height,
+            px-hw+dx,py-hh-dy,1.0, px+hw+dx,py-hh+dy,1.0,
+            px+hw-dx,py+hh+dy,1.0, px-hw-dx,py+hh-dy,1.0,0xffffff,255));
+        gui.regions_end(v);
+        if (ms>=0) {
+            let oldTexture = State(0x8069);
+            let oldBlend = State(0x0be2);
+            let oldSrc = State(0x0be1);
+            let oldDst = State(0x0be0);
+            let oldColors = State(0x8076);
+            enchant.Draw(v,fx,i,ms,x as float64,y as float64,w as float64,h as float64,tilt);
+            Assert(State(0x2200)==0x1e01 && State(0x8069)==oldTexture);
+            Assert(State(0x0be1)==oldSrc && State(0x0be0)==oldDst);
+            Assert(State(0x0be2)==oldBlend && State(0x8076)==oldColors);
+        }
+        i+=1;
+    }
+    Ptr.CallVoid(gui.gl_proc("glPopAttrib"));
+    return Read(v,name,name=="elements" || name=="tilt");
+}
+
+fn Illustration(v: gui.Ui, art: gui.Texture, id: int64, x: int64, y: int64, w: int64, h: int64) {
+    var sx = id%2*512+1;
+    var sy = id%4/2*768+5;
+    var sw: int64 = 510;
+    var sh: int64 = 760;
+    if (id>=4) {
+        sx = id%2*529+5;
+        sy = id%4/2*743+1;
+        sw = 519;
+        sh = 740;
+    }
+    gui.regions_begin(v,art,false);
+    gui.region(v,art,sx,sy,sw,sh,x-w/2,y-h/2,w,h);
+    gui.regions_end(v);
+}
+
+// Optional illustration pass. The primary regression above intentionally
+// measures on identical neutral plates, independent of the installed art.
+fn Illustrated(v: gui.Ui, fx: enchant.Effects, ms: int64, name: string) -> bytes {
+    let dawn = gui.texture_for(v,"art/Dawn.png");
+    let dusk = gui.texture_for(v,"art/Dusk.png");
+    Assert(dawn.width>0 && dusk.width>0);
+    gui.begin(v);
+    gui.box(v,0,0,v.width,v.height,0x060912);
+    Ptr.CallVoid(gui.gl_proc("glPushAttrib"),0x40000);
+    Ptr.CallVoid(gui.gl_proc("glTexEnvi"),0x2300,0x2200,0x1e01);
+    let cw = v.width/4;
+    let ch = v.height/2;
+    let w = Math.Imin(cw*6/7,ch*9/14);
+    let h = w*7/5;
+    var id: int64 = 0;
+    while (id<8) {
+        let x = (id%4)*cw+cw/2;
+        let y = (id/4)*ch+ch/2;
+        if (id<4) { Illustration(v,dawn,id,x,y,w,h); }
+        else { Illustration(v,dusk,id,x,y,w,h); }
+        if (ms>=0) { enchant.Draw(v,fx,id,ms,x as float64,y as float64,w as float64,h as float64,0.0); }
+        id+=1;
+    }
+    Ptr.CallVoid(gui.gl_proc("glPopAttrib"));
+    let pixels = Read(v,name,true);
+    gui.release_texture_for(v,dawn);
+    gui.release_texture_for(v,dusk);
+    return pixels;
+}
+
+// The reference regions were sampled from the HD art-only capture. Measure
+// them independently of the effect code so a wrong sheet offset is visible.
+fn CheckDetail(width: int64,height: int64,plain: bytes,lit: bytes,id: int64,u: int64,v: int64) {
+    let cw = width/4;
+    let ch = height/2;
+    let w = Math.Imin(cw*6/7,ch*9/14);
+    let h = w*7/5;
+    let px = (id%4)*cw+cw/2-w/2+w*u/1000;
+    let py = (id/4)*ch+ch/2-h/2+h*v/1000;
+    var gain: int64 = 0;
+    var y = py-4;
+    while (y<=py+4) {
+        var x = px-4;
+        while (x<=px+4) {
+            let k = ((y*width+x)*4) as int32;
+            gain += lit[k]-plain[k]+lit[k+1]-plain[k+1]+lit[k+2]-plain[k+2];
+            x+=1;
+        }
+        y+=1;
+    }
+    Io.Println("subject={id} u={u} v={v} rgbGain={gain}");
+    Assert(gain>70);
+}
+
+fn main() {
+    let v = gui.window("Starfall / Enchantment probe", 1280, 720);
+    gui.poll(v);
+    let t = Plate(v);
+    Assert(t.width>0);
+    let fx = enchant.New(v);
+    v.capture_path = "build/fx-test/baseline.bmp";
+    let baseline = Frame(v,fx,t,"baseline",-1);
+    v.capture_path = "build/fx-test/elements.bmp";
+    let a = Frame(v,fx,t,"elements",1280);
+    v.capture_path = "build/fx-test/animated.bmp";
+    let b = Frame(v,fx,t,"animated",1930);
+    v.capture_path = "build/fx-test/replay.bmp";
+    let c = Frame(v,fx,t,"replay",1280);
+    v.capture_path = "build/fx-test/tilt.bmp";
+    Frame(v,fx,t,"tilt",2710);
+    let args = Os.Args();
+    if (args.Len()==1 && args.Get(0)=="--art") {
+        v.capture_path = "build/fx-test/illustrations.bmp";
+        let art = Illustrated(v,fx,1280,"illustrations");
+        v.capture_path = "build/fx-test/unlit.bmp";
+        let plain = Illustrated(v,fx,-1,"unlit");
+        Assert(art.Len()==plain.Len());
+        CheckDetail(v.width,v.height,plain,art,0,565,329);
+        CheckDetail(v.width,v.height,plain,art,0,730,205);
+        CheckDetail(v.width,v.height,plain,art,1,563,325);
+        CheckDetail(v.width,v.height,plain,art,2,843,277);
+        CheckDetail(v.width,v.height,plain,art,3,521,369);
+        CheckDetail(v.width,v.height,plain,art,4,670,348);
+        CheckDetail(v.width,v.height,plain,art,5,243,597);
+        CheckDetail(v.width,v.height,plain,art,6,437,343);
+        CheckDetail(v.width,v.height,plain,art,6,676,355);
+        CheckDetail(v.width,v.height,plain,art,7,563,156);
+    }
+    let texture = fx.texture;
+    enchant.Release(v,fx);
+    enchant.Release(v,fx);
+    Assert(Ptr.IsNull(fx.stream) && fx.texture == 0);
+    Assert(Ptr.CallI32(gui.gl_proc("glIsTexture"),texture)%256 == 0);
+    v.capture_path = "build/fx-test/after.bmp";
+    let after = Frame(v,fx,t,"after",-1);
+    let w = v.width as int32;
+    let h = v.height as int32;
+    let renderer = v.host.renderer;
+    gui.release_texture_for(v,t);
+    gui.shutdown(v);
+    var id: int32 = 0;
+    while (id < 8) {
+        var lit: int64 = 0;
+        var changed: int64 = 0;
+        var red: int64 = 0;
+        var green: int64 = 0;
+        var blue: int64 = 0;
+        var y = id/4*(h/2);
+        while (y<(id/4+1)*(h/2)) {
+            var x = id%4*(w/4);
+            while (x<(id%4+1)*(w/4)) {
+                let i = (y*w+x)*4;
+                var k: int32 = 0;
+                var delta: int32 = 0;
+                while (k<3) {
+                    Assert(a[i+k]==c[i+k]);
+                    Assert(baseline[i+k]==after[i+k]);
+                    delta += a[i+k]-baseline[i+k];
+                    if (a[i+k]!=b[i+k]) { changed+=1; }
+                    k+=1;
+                }
+                if (delta>20) { lit+=1; }
+                red += a[i]-baseline[i];
+                green += a[i+1]-baseline[i+1];
+                blue += a[i+2]-baseline[i+2];
+                x+=1;
+            }
+            y+=1;
+        }
+        Io.Println("id={id} lit={lit} changed={changed} rgb={red},{green},{blue}");
+        Assert(lit>80 && changed>150 && red>0 && green>0 && blue>0);
+        if (id==0 || id==3 || id==4 || id==7) { Assert(red>green && green>blue); }
+        if (id==1) { Assert(blue>red && red>green); }
+        if (id==2 || id==5) { Assert(blue>green && green>red); }
+        if (id==6) { Assert(green>blue && green>red); }
+        id+=1;
+    }
+    Io.Println("Enchant replay + state + release passed {renderer} {w}x{h}");
+}

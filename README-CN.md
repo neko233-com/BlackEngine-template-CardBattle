@@ -1,6 +1,16 @@
 # BlackEngine-template-CardBattle
 
-[打开原生手牌窗口](examples/HandWindow/README.md)，使用独立的 wang-gui 依赖。
+## [Starfall 动态手牌](examples/HandWindow/README.md)
+
+八张原创卡牌，默认 HD，支持 4K 内部渲染和截图。拖牌出战，按 1–8 放大查看每张牌的特效。
+
+```powershell
+pwsh -NoProfile -File ./examples/HandWindow/run.ps1 -Prepare
+```
+
+<img src="examples/HandWindow/Starfall.webp" width="360" alt="原生手牌回放">
+
+## 离屏回归场景
 
 [Starfall 手牌回放](Hand.md) 支持扇形手牌、悬停提牌、拖放、取消及三路能量判定。原生示例传 `--hand` 使用插画卡面，传 `--hand --classic` 可比较相同输入的程序化卡面。
 

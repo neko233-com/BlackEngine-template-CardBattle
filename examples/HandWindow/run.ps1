@@ -1,7 +1,7 @@
 #requires -Version 7.7
 [CmdletBinding()]
 param(
-    [ValidateSet('play','smoke','once','build')][string]$Mode = 'play',
+    [ValidateSet('play','play4k','smoke','smoke4k','once','build','hd','4k','motion','gallery')][string]$Mode = 'play',
     [switch]$Prepare,
     [ValidateRange(10,86400)][int]$Seconds = 600
 )
@@ -40,7 +40,7 @@ try {
     Set-Location (Join-Path $PSScriptRoot '../..')
     $argv = @()
     if ($Mode -ne 'play') { $argv = @("--$Mode") }
-    if ($Mode -eq 'smoke') { $Seconds = [Math]::Min($Seconds, 90) }
+    if ($Mode -in 'smoke','smoke4k') { $Seconds = [Math]::Min($Seconds, 90) }
     Invoke-BeProcess $exe $argv $Seconds
 } finally {
     $env:WANG_HOME = $previousHome

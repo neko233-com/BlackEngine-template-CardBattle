@@ -1,6 +1,16 @@
 # BlackEngine-template-CardBattle
 
-[Play in the native desktop window](examples/HandWindow/README.md) with the optional wang-gui dependency.
+## [Play Starfall in the native desktop window](examples/HandWindow/README.md)
+
+Eight animated fantasy cards, portrait HD by default. Drag a card into an empty lane or press 1–8 for a close-up. Add `-Mode play4k` for a 2160×3840 internal canvas. Requires a sibling BlackEngine checkout, the host Wang compiler and PowerShell 7.7+. The first launch verifies the optional wang-gui dependency.
+
+```powershell
+pwsh -NoProfile -File ./examples/HandWindow/run.ps1 -Prepare
+```
+
+<img src="examples/HandWindow/Starfall.webp" width="360" alt="Starfall GPU replay">
+
+## Headless regression scenes
 
 The [Starfall hand replay](Hand.md) adds a portrait card fan, hover, single-pointer drag, cancellation and energy-checked play into three lanes. Run the native sample with `--hand` for the illustrated deck or `--hand --classic` for the procedural comparison.
 

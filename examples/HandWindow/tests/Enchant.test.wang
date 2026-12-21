@@ -1,0 +1,58 @@
+// CPU-only staging checks. No window or driver calls in either test mode.
+import "../src/Enchant.wang" as enchant;
+
+@Version("1")
+
+fn Scratch() -> enchant.Effects {
+    let p = Ptr.Null();
+    return new enchant.Effects {
+        owner:p,texture:0,stream:Ptr.Alloc(40*8),count:0,
+        cx:0.0,cy:0.0,sx:1.0,sy:1.0,tilt:0.0,
+        push:p,pop:p,pushClient:p,popClient:p,enable:p,disable:p,blend:p,
+        bind:p,env:p,enableArray:p,positions:p,colors:p,coords:p,draw:p
+    };
+}
+
+@Test
+fn TiltAndGemPosition() {
+    let fx = Scratch();
+    fx.Reset(100.0,150.0,200.0,280.0,0.25);
+    fx.Vertex(12.0,14.0,0.0,0.0,0);
+    AssertEq(Ptr.LoadF64(fx.stream),52.0);
+    AssertEq(Ptr.LoadF64(Ptr.Add(fx.stream,8)),19.0);
+    fx.Vertex(88.0,126.0,0.0,0.0,0);
+    AssertEq(Ptr.LoadF64(Ptr.Add(fx.stream,40)),148.0);
+    AssertEq(Ptr.LoadF64(Ptr.Add(fx.stream,48)),281.0);
+    Ptr.Free(fx.stream);
+}
+
+@Test
+fn VertexColorsAndTransparency() {
+    let fx = Scratch();
+    fx.Sprite(1,50.0,70.0,2.0,2.0,0.0,0x17aaff,0.0);
+    AssertEq(fx.count,0);
+    fx.Sprite(1,50.0,70.0,2.0,2.0,0.0,0x17aaff,0.5);
+    AssertEq(fx.count,4);
+    AssertEq(Ptr.LoadU8(Ptr.Add(fx.stream,32)),23);
+    AssertEq(Ptr.LoadU8(Ptr.Add(fx.stream,33)),170);
+    AssertEq(Ptr.LoadU8(Ptr.Add(fx.stream,34)),255);
+    AssertEq(Ptr.LoadU8(Ptr.Add(fx.stream,35)),128);
+    fx.Reset(80.0,90.0,100.0,140.0,0.0);
+    AssertEq(fx.count,0);
+    Ptr.Free(fx.stream);
+}
+
+@Test
+fn JoinedRibbonSharesEdge() {
+    let fx = Scratch();
+    fx.Join(1.0,0.0,0.0,-1.0,2.0,0.0,0.0,-1.0,1.0,0x84a2ef,0.0,0.4);
+    fx.Join(2.0,0.0,0.0,-1.0,3.0,0.0,0.0,-1.0,1.0,0x84a2ef,0.4,1.0);
+    AssertEq(fx.count,8);
+    var i: int64 = 0;
+    while (i<36) {
+        AssertEq(Ptr.LoadU8(Ptr.Add(fx.stream,40+i)),Ptr.LoadU8(Ptr.Add(fx.stream,160+i)));
+        AssertEq(Ptr.LoadU8(Ptr.Add(fx.stream,80+i)),Ptr.LoadU8(Ptr.Add(fx.stream,280+i)));
+        i+=1;
+    }
+    Ptr.Free(fx.stream);
+}

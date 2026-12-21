@@ -1,0 +1,95 @@
+// Run after hd, 4k, motion and gallery from the HandWindow example directory.
+import png;
+import fs;
+
+@Version("1")
+
+fn Frame(name: string, scale: int32) -> png.Decoded {
+    let src = fs.read_byte_buf("build/" + name + ".png");
+    let img = png.decode_rgba8(src, 0, src.Len(), 40000000, 40000000);
+    Assert(img.ok && img.width == 720 * scale && img.height == 1280 * scale);
+    return img;
+}
+
+fn Different(a: png.Decoded, b: png.Decoded, x0: int32, y0: int32, w: int32, h: int32) -> int64 {
+    var n: int64 = 0;
+    var y = y0;
+    while (y < y0 + h) {
+        var x = x0;
+        while (x < x0 + w) {
+            let p = (y * 720 + x) * 4;
+            var diff: int32 = 0;
+            var c: int32 = 0;
+            while (c < 3) {
+                let d = a.data[p + c] - b.data[p + c];
+                if (d < 0) { diff -= d; } else { diff += d; }
+                c += 1;
+            }
+            if (diff > 24) { n += 1; }
+            x += 1;
+        }
+        y += 1;
+    }
+    return n;
+}
+
+fn CheckScale() {
+    let hd = Frame("table-720", 1);
+    let uhd = Frame("table-2160", 3);
+    var lit: int64 = 0;
+    var changed: int64 = 0;
+    var error: int64 = 0;
+    var y: int32 = 0;
+    while (y < 1280) {
+        var x: int32 = 0;
+        while (x < 720) {
+            let p = (y * 720 + x) * 4;
+            let q = ((y * 3 + 1) * 2160 + x * 3 + 1) * 4;
+            Assert(hd.data[p+3] == 255 && uhd.data[q+3] == 255);
+            if (uhd.data[q] > 30 || uhd.data[q+1] > 30 || uhd.data[q+2] > 30) { lit += 1; }
+            var c: int32 = 0;
+            while (c < 3) {
+                let d = hd.data[p+c] - uhd.data[q+c];
+                if (d < 0) { error -= d; } else { error += d; }
+                c += 1;
+            }
+            if (uhd.data[q] != uhd.data[q+4]) { changed += 1; }
+            x += 1;
+        }
+        y += 1;
+    }
+    let mean = (error as float64) / 2764800.0;
+    Io.Println("HD / 4K lit={lit} adjacentRedChanges={changed} meanRGBError={mean}");
+    Assert(lit > 500000 && changed > 75000 && mean < 25.0);
+    let replay = Frame("motion-13", 1);
+    Assert(Different(hd, replay, 0, 0, 720, 1280) == 0);
+}
+
+fn main() {
+    CheckScale();
+    let deal = Frame("motion-0", 1);
+    let idle = Frame("motion-13", 1);
+    var i: int32 = 0;
+    while (i < 8) {
+        let first = i * 24;
+        let later = first + 14;
+        let a = Frame("gallery-{first}", 1);
+        let b = Frame("gallery-{later}", 1);
+        let center = Different(a, b, 150, 350, 420, 500);
+        var x = 55 + 220*i;
+        var y: int32 = 165;
+        var w: int32 = 170;
+        if (i >= 3) {
+            x = 70 + 108 * (i - 3);
+            y = 954;
+            w = 86;
+        }
+        let table = Different(deal, idle, x, y, w, 200);
+        Io.Println("card {i} animated face={center} table={table}");
+        Assert(center > 500 && table > 50);
+        i += 1;
+    }
+    let played = Frame("motion-71", 1);
+    Assert(Different(deal, played, 285, 500, 150, 210) > 20000);
+    Io.Println("8 animated cards and center play passed");
+}

@@ -1,0 +1,407 @@
+// One offscreen pass on the current wang-gui compatibility context.
+// Call Begin at a frame boundary; submit ordinary GUI draws, then End without present.
+import gui;
+import png;
+import fs;
+import os;
+import binary;
+import checksum;
+
+@Version("1")
+
+pub class Target {
+    owner: ptr;
+    width: int64;
+    height: int64;
+    previousFbo: int64;
+    previousRbo: int64;
+    previousPack: int64;
+    names: ptr;
+    sampled: bool;
+
+    fn Release() {
+        Ptr.Free(self.names);
+        self.names = Ptr.Null();
+    }
+}
+
+fn Fail(msg: string) {
+    Io.Println("HandWindow offscreen capture failed: " + msg);
+    os.exit(1);
+}
+
+fn Gl(name: string) -> ptr {
+    let p = gui.gl_proc(name);
+    if (Ptr.IsNull(p)) { Fail("missing OpenGL function " + name); }
+    return p;
+}
+
+fn Integer(key: int64, cell: ptr) -> int64 {
+    Ptr.CallVoid(Gl("glGetIntegerv"), key, cell);
+    return Ptr.LoadI32(cell);
+}
+
+fn PopState(t: Target) {
+    Ptr.CallVoid(Gl("glBindFramebufferEXT"), 0x8d40, t.previousFbo);
+    Ptr.CallVoid(Gl("glBindRenderbufferEXT"), 0x8d41, t.previousRbo);
+    Ptr.CallVoid(Gl("glBindBuffer"), 0x88eb, t.previousPack);
+    Ptr.CallVoid(Gl("glMatrixMode"), 0x1700);
+    Ptr.CallVoid(Gl("glPopMatrix"));
+    Ptr.CallVoid(Gl("glMatrixMode"), 0x1701);
+    Ptr.CallVoid(Gl("glPopMatrix"));
+    Ptr.CallVoid(Gl("glPopClientAttrib"));
+    Ptr.CallVoid(Gl("glPopAttrib"));
+}
+
+fn DeleteTarget(t: Target) {
+    Ptr.CallVoid(Gl("glDeleteFramebuffersEXT"), 1, t.names);
+    if (t.sampled) { Ptr.CallVoid(Gl("glDeleteTextures"), 1, Ptr.Add(t.names, 16)); }
+    Ptr.CallVoid(Gl("glDeleteRenderbuffersEXT"), 2, Ptr.Add(t.names, 4));
+    t.Release();
+}
+
+fn Restore(t: Target) {
+    PopState(t);
+    DeleteTarget(t);
+}
+
+fn Attach(name: int64, kind: int64, format: int64, w: int64, h: int64) {
+    Ptr.CallVoid(Gl("glBindRenderbufferEXT"), 0x8d41, name);
+    Ptr.CallVoid(Gl("glRenderbufferStorageEXT"), 0x8d41, format, w, h);
+    Ptr.CallVoid(Gl("glFramebufferRenderbufferEXT"), 0x8d40, kind, 0x8d41, name);
+}
+
+fn CheckSize(w: int64, h: int64) {
+    if (w < 1 || h < 1 || w > 7680 || h > 7680 || w * h > 33177600) {
+        Fail("dimensions exceed capture budget");
+    }
+}
+
+fn PushState() {
+    Ptr.CallVoid(Gl("glPushAttrib"), 0x000fffff);
+    Ptr.CallVoid(Gl("glPushClientAttrib"), 1);
+    Ptr.CallVoid(Gl("glMatrixMode"), 0x1701);
+    Ptr.CallVoid(Gl("glPushMatrix"));
+    Ptr.CallVoid(Gl("glLoadIdentity"));
+    Ptr.CallVoid(Gl("glMatrixMode"), 0x1700);
+    Ptr.CallVoid(Gl("glPushMatrix"));
+}
+
+fn AttachTexture(t: Target) {
+    let slot = Ptr.Add(t.names, 16);
+    Ptr.CallVoid(Gl("glGenTextures"), 1, slot);
+    let id = Ptr.LoadI32(slot);
+    if (id == 0) { Restore(t); Fail("failed to allocate live texture"); }
+    Ptr.CallVoid(Gl("glBindTexture"), 3553, id);
+    let param = Gl("glTexParameteri");
+    Ptr.CallVoid(param, 3553, 10241, 9729); // LINEAR until the first reduction
+    Ptr.CallVoid(param, 3553, 10240, 9729); // LINEAR
+    Ptr.CallVoid(param, 3553, 10242, 33071);
+    Ptr.CallVoid(param, 3553, 10243, 33071);
+    Ptr.CallVoid(Gl("glTexImage2D"), 3553, 0, 0x8058, t.width, t.height, 0, 6408, 5121, Ptr.Null());
+    Ptr.CallVoid(Gl("glGenerateMipmapEXT"), 3553);
+    Ptr.CallVoid(Gl("glFramebufferTexture2DEXT"), 0x8d40, 0x8ce0, 3553, id, 0);
+}
+
+fn Create(v: gui.Ui, w: int64, h: int64, sampled: bool) -> Target {
+    CheckSize(w, h);
+    if (v.close || !gui.activate(v) || v.host.vertices != 0) { Fail("expected an idle live window"); }
+    let names = Ptr.Alloc(20);
+    if (Ptr.IsNull(names)) { Fail("cannot allocate framebuffer handles"); }
+    let maxSize = Integer(0x84e8, names);
+    let maxW = Integer(0x0d3a, names);
+    let maxH = Ptr.LoadI32(Ptr.Add(names, 4));
+    if (w > maxSize || h > maxSize || w > maxW || h > maxH) {
+        Ptr.Free(names);
+        Fail("target exceeds GPU renderbuffer or viewport limits");
+    }
+    let t = new Target { owner: v.host.rc, width: w, height: h,
+        previousFbo: Integer(0x8ca6, names), previousRbo: Integer(0x8ca7, names),
+        previousPack: Integer(0x88ed, names), names: names, sampled: sampled };
+    Ptr.StoreI64(names, 0);
+    Ptr.StoreI64(Ptr.Add(names, 8), 0);
+    Ptr.StoreI32(Ptr.Add(names, 16), 0);
+    PushState();
+    Ptr.CallVoid(Gl("glGenFramebuffersEXT"), 1, names);
+    if (sampled) { Ptr.CallVoid(Gl("glGenRenderbuffersEXT"), 1, Ptr.Add(names, 8)); }
+    else { Ptr.CallVoid(Gl("glGenRenderbuffersEXT"), 2, Ptr.Add(names, 4)); }
+    if (Ptr.LoadI32(names) == 0 || (!sampled && Ptr.LoadI32(Ptr.Add(names, 4)) == 0) || Ptr.LoadI32(Ptr.Add(names, 8)) == 0) {
+        Restore(t);
+        Fail("failed to allocate framebuffer");
+    }
+    Ptr.CallVoid(Gl("glBindFramebufferEXT"), 0x8d40, Ptr.LoadI32(names));
+    if (sampled) { AttachTexture(t); }
+    else { Attach(Ptr.LoadI32(Ptr.Add(names, 4)), 0x8ce0, 0x8058, w, h); } // COLOR_ATTACHMENT0, RGBA8
+    Attach(Ptr.LoadI32(Ptr.Add(names, 8)), 0x8d00, 0x81a6, w, h); // DEPTH_ATTACHMENT, DEPTH_COMPONENT24
+    Ptr.CallVoid(Gl("glDrawBuffer"), 0x8ce0);
+    Ptr.CallVoid(Gl("glReadBuffer"), 0x8ce0);
+    let status = Ptr.CallI32(Gl("glCheckFramebufferStatusEXT"), 0x8d40);
+    let error = Ptr.CallI32(Gl("glGetError"));
+    if (status != 0x8cd5 || error != 0) {
+        Restore(t);
+        Fail("framebuffer status={status} glError={error}");
+    }
+    return t;
+}
+
+fn Projection(t: Target) -> ptr {
+    let w = t.width;
+    let h = t.height;
+    let m = Ptr.Alloc(128);
+    if (Ptr.IsNull(m)) { Restore(t); Fail("matrix allocation failed"); }
+    Ptr.StoreF64(m, 2.0 / (w as float64));
+    Ptr.StoreF64(Ptr.Add(m, 40), -2.0 / (h as float64));
+    Ptr.StoreF64(Ptr.Add(m, 80), 1.0);
+    Ptr.StoreF64(Ptr.Add(m, 96), -1.0);
+    Ptr.StoreF64(Ptr.Add(m, 104), 1.0);
+    Ptr.StoreF64(Ptr.Add(m, 120), 1.0);
+    return m;
+}
+
+fn Start(v: gui.Ui, t: Target, m: ptr) {
+    Ptr.CallVoid(Gl("glDisable"), 0x0c11); // old scissor must not clip the clear
+    // gui.begin resets its queues and clears the bound target. Override only
+    // GL state, keeping input, layout and the live host dimensions untouched.
+    gui.begin(v);
+    Ptr.CallVoid(Gl("glViewport"), 0, 0, t.width, t.height);
+    Ptr.CallVoid(Gl("glLoadMatrixd"), m);
+}
+
+pub fn Begin(v: gui.Ui, w: int64, h: int64) -> Target {
+    let t = Create(v, w, h, false);
+    let m = Projection(t);
+    Start(v, t, m);
+    Ptr.Free(m);
+    return t;
+}
+
+// Reuse the color and depth attachments and projection for the life of the
+// window. No readback or bitmap is involved in the presentation pass.
+pub class Live {
+    target: Target;
+    matrix: ptr;
+    bind: ptr;
+    mipmaps: ptr;
+    active: bool;
+
+    fn SetActive(on: bool) { self.active = on; }
+}
+
+pub fn NewLive(v: gui.Ui, w: int64, h: int64) -> Live {
+    if (!gui.activate(v)) { Fail("no active context"); }
+    let t = Create(v, w, h, true);
+    let m = Projection(t);
+    PopState(t);
+    return new Live { target: t, matrix: m, bind: Gl("glBindFramebufferEXT"), mipmaps: Gl("glGenerateMipmapEXT"), active: false };
+}
+
+fn CheckLive(v: gui.Ui, live: Live, drawing: bool) {
+    if (Ptr.IsNull(live.target.names) || live.target.owner != v.host.rc ||
+        live.active != drawing || !gui.activate(v)) { Fail("invalid live pass or window"); }
+}
+
+pub fn BeginLive(v: gui.Ui, live: Live) {
+    CheckLive(v, live, false);
+    if (v.host.vertices != 0 || v.host.region_id != 0) { Fail("expected an idle GUI"); }
+    let t = live.target;
+    if (Integer(0x8ca6, Ptr.Add(t.names, 12)) != t.previousFbo) {
+        Fail("live frame must start on the original framebuffer");
+    }
+    live.SetActive(true);
+    PushState();
+    Ptr.CallVoid(live.bind, 0x8d40, Ptr.LoadI32(t.names));
+    Start(v, t, live.matrix);
+}
+
+// x,y are in top-left client coordinates; the caller supplies its input-fit
+// rectangle, so the destination and pointer hit area use exactly the same pixels.
+pub fn EndLive(v: gui.Ui, live: Live, x: int64, y: int64, w: int64, h: int64) {
+    CheckLive(v, live, true);
+    let t = live.target;
+    gui.clip(v, 0, 0, 0, 0);
+    if (w <= 0 || h <= 0 || x < 0 || y < 0 || x > v.width - w || y > v.height - h ||
+        w * t.height != h * t.width) {
+        PopState(t);
+        Fail("invalid live destination");
+    }
+    // Sample the completed HD attachment on the original window. The GUI's
+    // own matrix retains the actual client bounds set by gui.begin.
+    Ptr.CallVoid(live.bind, 0x8d40, t.previousFbo);
+    let disable = Gl("glDisable");
+    Ptr.CallVoid(disable, 0x0c11);
+    Ptr.CallVoid(disable, 2929);
+    Ptr.CallVoid(disable, 3042);
+    Ptr.CallVoid(disable, 2884);
+    Ptr.CallVoid(Gl("glViewport"), 0, 0, v.width, v.height);
+    Ptr.CallVoid(Gl("glLoadMatrixd"), v.host.matrix);
+    Ptr.CallVoid(Gl("glClear"), 0x4000);
+    Ptr.CallVoid(Gl("glEnable"), 3553);
+    Ptr.CallVoid(Gl("glBindTexture"), 3553, Ptr.LoadI32(Ptr.Add(t.names, 16)));
+    if (w < t.width) {
+        Ptr.CallVoid(live.mipmaps, 3553);
+        Ptr.CallVoid(Gl("glTexParameteri"), 3553, 10241, 9987); // trilinear reduction
+    } else {
+        // A 1:1 or magnified first frame never samples stale mip levels.
+        Ptr.CallVoid(Gl("glTexParameteri"), 3553, 10241, 9729);
+    }
+    Ptr.CallVoid(Gl("glTexEnvi"), 0x2300, 0x2200, 0x1e01);
+    // OpenGL render targets use a bottom-left texture origin.
+    Ptr.CallVoid(v.host.begin, 7);
+    Ptr.CallVoid(v.host.uv, 0, 1); Ptr.CallVoid(v.host.draw, x, y);
+    Ptr.CallVoid(v.host.uv, 1, 1); Ptr.CallVoid(v.host.draw, x + w, y);
+    Ptr.CallVoid(v.host.uv, 1, 0); Ptr.CallVoid(v.host.draw, x + w, y + h);
+    Ptr.CallVoid(v.host.uv, 0, 0); Ptr.CallVoid(v.host.draw, x, y + h);
+    Ptr.CallVoid(v.host.end);
+    PopState(t);
+    live.SetActive(false);
+    let status = Ptr.CallI32(Gl("glGetError"));
+    if (status != 0) { Fail("live blit glError={status}"); }
+}
+
+pub fn ReleaseLive(v: gui.Ui, live: Live) {
+    CheckLive(v, live, false);
+    Ptr.Free(live.matrix);
+    DeleteTarget(live.target);
+}
+
+class PixelBuffer {
+    data: bytes;
+
+    fn CopyRow(src: ptr, offset: int32, row: int64) {
+        var i: int64 = 0;
+        while (i < row) {
+            let dst = offset + (i as int32);
+            self.data[dst] = Ptr.LoadU8(Ptr.Add(src, i)) as int32;
+            self.data[dst + 1] = Ptr.LoadU8(Ptr.Add(src, i + 1)) as int32;
+            self.data[dst + 2] = Ptr.LoadU8(Ptr.Add(src, i + 2)) as int32;
+            // The compositor has already resolved transparency against the board.
+            self.data[dst + 3] = 255;
+            i += 4;
+        }
+    }
+}
+
+fn TopDown(buffer: ptr, width: int64, height: int64) -> bytes {
+    let row = width * 4;
+    let size = row * height;
+    let rgba = new PixelBuffer { data: Bytes.New(size as int32) };
+    var y: int64 = 0;
+    while (y < height) {
+        let src = Ptr.Add(buffer, (height - 1 - y) * row);
+        rgba.CopyRow(src, (y * row) as int32, row);
+        y += 1;
+    }
+    return rgba.data;
+}
+
+fn Readback(v: gui.Ui, t: Target) -> ptr {
+    if (Ptr.IsNull(t.names) || t.owner != v.host.rc || !gui.activate(v)) { Fail("invalid capture target"); }
+    // Clip flushes pending GUI primitives without swapping or presenting the window.
+    gui.clip(v, 0, 0, 0, 0);
+    let w = t.width;
+    let h = t.height;
+    let raw = Ptr.Alloc(w * h * 4);
+    if (Ptr.IsNull(raw)) { Restore(t); Fail("readback allocation failed"); }
+    Ptr.CallVoid(Gl("glBindBuffer"), 0x88eb, 0); // GL_PIXEL_PACK_BUFFER
+    Ptr.CallVoid(Gl("glPixelStorei"), 0x0d05, 1);
+    Ptr.CallVoid(Gl("glPixelStorei"), 0x0d02, 0);
+    Ptr.CallVoid(Gl("glPixelStorei"), 0x0d03, 0);
+    Ptr.CallVoid(Gl("glPixelStorei"), 0x0d04, 0);
+    Ptr.CallVoid(Gl("glReadPixels"), 0, 0, w, h, 0x1908, 0x1401, raw);
+    let error = Ptr.CallI32(Gl("glGetError"));
+    Restore(t);
+    let restored = Ptr.CallI32(Gl("glGetError"));
+    if (error != 0 || restored != 0) {
+        Ptr.Free(raw);
+        Fail("readback glError={error} restoreError={restored}");
+    }
+    return raw;
+}
+
+pub fn End(v: gui.Ui, t: Target, path: string) {
+    let w = t.width;
+    let h = t.height;
+    let raw = Readback(v, t);
+    let rgba = TopDown(raw, w, h);
+    Ptr.Free(raw);
+    let stride = w * 4;
+    let encoded = png.encode_rgba8(rgba, 0, w as int32, h as int32, stride as int32, 134217728);
+    if (!encoded.ok) { Fail("PNG " + encoded.code); }
+    fs.write_byte_buf(path, encoded.data);
+    Io.Println("capture {w}x{h} bytes={encoded.data.Len()} path={path}");
+}
+
+// For a sequence, construct this once. Each scanline occupies a stored DEFLATE
+// block so readback can go straight to its final offset in the reusable PNG.
+pub class Preview {
+    width: int64;
+    height: int64;
+    out: PixelBuffer;
+    adler: checksum.Adler32;
+    crc: checksum.Crc32;
+}
+
+fn WriteCrc(buf: bytes, i: int32, n: int32, crc: checksum.Crc32) {
+    crc.reset();
+    Assert(crc.write_window(buf, i, n));
+    binary.write_be(buf, i + n, 4, crc.sum());
+}
+
+pub fn NewPreview(w: int64, h: int64) -> Preview {
+    CheckSize(w, h);
+    let scan = w * 4 + 1;
+    let length = 63 + h * (5 + scan);
+    let size = length as int32;
+    let buf = Bytes.New(size);
+    let crc = checksum.new_crc32();
+    binary.write_be(buf, 0, 4, 0x89504e47);
+    binary.write_be(buf, 4, 4, 0x0d0a1a0a);
+    binary.write_be(buf, 8, 4, 13);
+    binary.copy(buf, 12, b"IHDR", 0, 4);
+    binary.write_be(buf, 16, 4, w);
+    binary.write_be(buf, 20, 4, h);
+    buf[24] = 8;
+    buf[25] = 6;
+    WriteCrc(buf, 12, 17, crc);
+    binary.write_be(buf, 33, 4, length - 57);
+    binary.copy(buf, 37, b"IDAT", 0, 4);
+    buf[41] = 120;
+    buf[42] = 1;
+    var row: int64 = 0;
+    while (row < h) {
+        let at = (43 + row * (scan + 5)) as int32;
+        if (row + 1 == h) { buf[at] = 1; }
+        binary.write_le(buf, at + 1, 2, scan);
+        binary.write_le(buf, at + 3, 2, 65535 - scan);
+        // Filter byte at +5 stays zero.
+        row += 1;
+    }
+    binary.copy(buf, size - 8, b"IEND", 0, 4);
+    WriteCrc(buf, size - 8, 4, crc);
+    return new Preview { width: w, height: h, out: new PixelBuffer { data: buf }, crc: crc, adler: checksum.new_adler32() };
+}
+
+pub fn EndPreview(v: gui.Ui, t: Target, preview: Preview, path: string) {
+    let raw = Readback(v, t);
+    if (t.width != preview.width || t.height != preview.height) {
+        Ptr.Free(raw);
+        Fail("preview dimensions changed");
+    }
+    let row = t.width * 4;
+    let scan = (row + 1) as int32;
+    let buf = preview.out.data;
+    let size = buf.Len();
+    preview.adler.reset();
+    var y: int64 = 0;
+    while (y < t.height) {
+        let src = Ptr.Add(raw, (t.height - 1 - y) * row);
+        let dst = (49 + y * (row + 6)) as int32;
+        preview.out.CopyRow(src, dst, row);
+        Assert(preview.adler.write_window(buf, dst - 1, scan));
+        y += 1;
+    }
+    Ptr.Free(raw);
+    binary.write_be(buf, size - 20, 4, preview.adler.sum());
+    WriteCrc(buf, 37, size - 53, preview.crc);
+    fs.write_byte_buf(path, buf);
+}

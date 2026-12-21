@@ -1,0 +1,521 @@
+// Decorative rendering only. The host supplies time and the exact card transform.
+// All eight emitters share one coverage atlas and one 256-quad scratch stream.
+import gui;
+
+@Version("1")
+
+let TAU: float64 = 6.283185307179586;
+
+fn Proc(name: string) -> ptr {
+    let p = gui.gl_proc(name);
+    if (Ptr.IsNull(p)) { Panic("Enchant: required OpenGL entry missing: " + name); }
+    return p;
+}
+
+fn Sat(x: float64) -> float64 { return Math.Max(0.0, Math.Min(1.0, x)); }
+fn Fract(x: float64) -> float64 { return x - Math.Floor(x); }
+
+// White straight-alpha masks, sampled linearly at sub-pixel positions.
+// Each cell is inset by half a texel in the vertex stream.
+fn Coverage(kind: int64, x: float64, y: float64) -> float64 {
+    let r = Math.Sqrt(x*x + y*y);
+    let u = Math.Abs(x);
+    let v = Math.Abs(y);
+    let edge = Sat((1.0-r)*12.0);
+    let glow = Math.Pow(Sat(1.0-r), 3.0);
+    if (kind == 0) { return glow; }
+    if (kind == 1) {
+        let rays = Math.Max(Sat(1.0-u*19.0)*Sat(1.0-v), Sat(1.0-v*27.0)*Sat(1.0-u));
+        return Sat(glow + rays*rays*1.8) * edge;
+    }
+    if (kind == 2) { return Sat((1.0-u)*9.0)*Math.Pow(Sat(1.0-v), 2.0); }
+    if (kind == 3) {
+        // Five lobes around a fine central stem.
+        let stem = Sat(1.0-u*25.0)*Sat((y+0.2)*8.0);
+        let crown = Math.Max(Sat((0.22-u-Math.Abs(y+0.29)*0.36)*18.0),
+                              Sat((0.18-Math.Abs(y+0.67*u-0.09)-u*0.2)*16.0));
+        let low = Sat((0.18-Math.Abs(y-0.5*u-0.04)-u*0.24)*15.0);
+        return edge * Math.Max(stem, Math.Max(crown, low));
+    }
+    if (kind == 4) {
+        let spine = x - 0.48*(1.0-y*y) + 0.22;
+        let feather = Sat((0.28*(1.0-y*y)-Math.Abs(spine))*14.0);
+        return edge*feather*(0.72+0.28*Math.Sin((y+Math.Abs(spine))*39.0));
+    }
+    if (kind == 5) {
+        let diagonal = Math.Abs(u*0.5-v*0.8660254);
+        return edge*Sat(1.0-19.0*Math.Min(diagonal, u))*(1.0-r*0.42);
+    }
+    if (kind == 6) {
+        let tongue = Math.Abs(x - 0.21*Math.Sin(4.2*y));
+        return edge*Math.Pow(Sat(1.0-tongue/(0.35+0.22*y)), 1.6)*(0.72+0.24*y);
+    }
+    return edge*Sat((1.0-v-u*1.95)*14.0)*(0.57+0.4*Sat(1.0-u*18.0));
+}
+
+fn Upload() -> int64 {
+    let bits = Ptr.Alloc(256*128*4);
+    var i: int64 = 0;
+    while (i < 256*128) {
+        let px = i%256;
+        let py = i/256;
+        let x = ((px%64) as float64)/31.5-1.0;
+        let y = ((py%64) as float64)/31.5-1.0;
+        let a = Math.Round(Coverage(px/64+py/64*4,x,y)*255.0) as int64;
+        Ptr.StoreI32(Ptr.Add(bits,i*4),0xffffff + a*16777216);
+        i += 1;
+    }
+    let name = Ptr.Alloc(4);
+    Ptr.CallVoid(Proc("glGenTextures"),1,name);
+    let id = Ptr.LoadI32(name);
+    Ptr.Free(name);
+    Assert(id != 0);
+    Ptr.CallVoid(Proc("glPushAttrib"),0x40000);
+    Ptr.CallVoid(Proc("glBindTexture"),3553,id);
+    let param = Proc("glTexParameteri");
+    Ptr.CallVoid(param,3553,10241,9729);
+    Ptr.CallVoid(param,3553,10240,9729);
+    Ptr.CallVoid(param,3553,10242,33071);
+    Ptr.CallVoid(param,3553,10243,33071);
+    Ptr.CallVoid(Proc("glTexImage2D"),3553,0,6408,256,128,0,6408,5121,bits);
+    Ptr.CallVoid(Proc("glPopAttrib"));
+    Ptr.Free(bits);
+    return id;
+}
+
+pub class Effects {
+    owner: ptr;
+    texture: int64;
+    stream: ptr;
+    count: int64;
+    cx: float64; cy: float64; sx: float64; sy: float64; tilt: float64;
+    push: ptr; pop: ptr; pushClient: ptr; popClient: ptr;
+    enable: ptr; disable: ptr; blend: ptr; bind: ptr; env: ptr;
+    enableArray: ptr; positions: ptr; colors: ptr; coords: ptr; draw: ptr;
+
+    fn Reset(x: float64,y: float64,w: float64,h: float64,slope: float64) {
+        self.cx=x; self.cy=y; self.sx=w/100.0; self.sy=h/140.0;
+        self.tilt=slope; self.count=0;
+    }
+
+    fn Vertex(x: float64, y: float64, s: float64, t: float64, rgba: int64) {
+        let p = Ptr.Add(self.stream, self.count*40);
+        let u = (x-50.0)*self.sx;
+        let v = (y-70.0)*self.sy;
+        Ptr.StoreF64(p, self.cx+u-v*self.tilt);
+        Ptr.StoreF64(Ptr.Add(p,8), self.cy+v+u*self.tilt);
+        Ptr.StoreF64(Ptr.Add(p,16), s);
+        Ptr.StoreF64(Ptr.Add(p,24), t);
+        Ptr.StoreI32(Ptr.Add(p,32),rgba);
+        self.count += 1;
+    }
+
+    fn Sprite(kind: int64, x: float64, y: float64, rx: float64, ry: float64, angle: float64, rgb: int64, opacity: float64) {
+        if (opacity < 0.004) { return; }
+        Assert(self.count <= 1020);
+        let a = Math.Round(255.0*Sat(opacity)) as int64;
+        let color = rgb/65536%256 + (rgb/256%256)*256 + (rgb%256)*65536 + a*16777216;
+        let s = ((kind%4) as float64)*0.25+0.5/256.0;
+        let t = ((kind/4) as float64)*0.5+0.5/128.0;
+        let ss = s+63.0/256.0;
+        let tt = t+63.0/128.0;
+        let c = Math.Cos(angle);
+        let d = Math.Sin(angle);
+        let u = rx*c;
+        let v = rx*d;
+        let p = ry*d;
+        let q = ry*c;
+        self.Vertex(x-u+p,y-v-q,s,t,color);
+        self.Vertex(x+u+p,y+v-q,ss,t,color);
+        self.Vertex(x+u-p,y+v+q,ss,tt,color);
+        self.Vertex(x-u-p,y-v+q,s,tt,color);
+    }
+
+    // Two consecutive sections share endpoints and opacity exactly. No
+    // overdraw at joins, even in 4K captures with grazing camera angles.
+    fn Join(px: float64,py: float64,nx: float64,ny: float64,x: float64,y: float64,
+            dx: float64,dy: float64,thickness: float64,rgb: int64,a: float64,b: float64) {
+        Assert(self.count <= 1020);
+        let from = Math.Round(255.0*Sat(a)) as int64;
+        let to = Math.Round(255.0*Sat(b)) as int64;
+        let color = rgb/65536%256 + (rgb/256%256)*256 + (rgb%256)*65536;
+        let c0 = color+from*16777216;
+        let c1 = color+to*16777216;
+        let u = 0.625;
+        self.Vertex(px+nx*thickness,py+ny*thickness,u,0.5/128.0,c0);
+        self.Vertex(x+dx*thickness,y+dy*thickness,u,0.5/128.0,c1);
+        self.Vertex(x-dx*thickness,y-dy*thickness,u,63.5/128.0,c1);
+        self.Vertex(px-nx*thickness,py-ny*thickness,u,63.5/128.0,c0);
+    }
+
+    fn Submit() {
+        Ptr.CallVoid(self.push,0x46001);
+        Ptr.CallVoid(self.pushClient,2);
+        Ptr.CallVoid(self.enable,3553);
+        Ptr.CallVoid(self.enable,3042);
+        Ptr.CallVoid(self.disable,2929);
+        Ptr.CallVoid(self.blend,770,1);
+        Ptr.CallVoid(self.bind,3553,self.texture);
+        Ptr.CallVoid(self.env,0x2300,0x2200,0x2100);
+        Ptr.CallVoid(self.enableArray,32884);
+        Ptr.CallVoid(self.enableArray,32886);
+        Ptr.CallVoid(self.enableArray,32888);
+        Ptr.CallVoid(self.positions,2,5130,40,self.stream);
+        Ptr.CallVoid(self.coords,2,5130,40,Ptr.Add(self.stream,16));
+        Ptr.CallVoid(self.colors,4,5121,40,Ptr.Add(self.stream,32));
+        Ptr.CallVoid(self.draw,7,0,self.count);
+        Ptr.CallVoid(self.popClient);
+        Ptr.CallVoid(self.pop);
+    }
+
+    fn Dispose() {
+        if (self.texture == 0) { return; }
+        Ptr.StoreI32(self.stream,self.texture);
+        Ptr.CallVoid(Proc("glDeleteTextures"),1,self.stream);
+        Ptr.Free(self.stream);
+        self.stream = Ptr.Null();
+        self.texture = 0;
+    }
+}
+
+pub fn New(v: gui.Ui) -> Effects {
+    Assert(!Ptr.IsNull(v.host.rc) && gui.activate(v));
+    return new Effects {
+        owner:v.host.rc, texture:Upload(), stream:Ptr.Alloc(1024*40), count:0,
+        cx:0.0, cy:0.0, sx:1.0, sy:1.0, tilt:0.0,
+        push:Proc("glPushAttrib"), pop:Proc("glPopAttrib"),
+        pushClient:Proc("glPushClientAttrib"), popClient:Proc("glPopClientAttrib"),
+        enable:Proc("glEnable"), disable:Proc("glDisable"), blend:Proc("glBlendFunc"),
+        bind:Proc("glBindTexture"), env:Proc("glTexEnvi"),
+        enableArray:Proc("glEnableClientState"), positions:Proc("glVertexPointer"),
+        colors:Proc("glColorPointer"), coords:Proc("glTexCoordPointer"), draw:Proc("glDrawArrays")
+    };
+}
+
+pub fn Release(v: gui.Ui, fx: Effects) {
+    Assert(v.host.rc == fx.owner && gui.activate(v));
+    fx.Dispose();
+}
+
+fn Hue(id: int64) -> int64 {
+    if (id == 0) { return 0xffa131; }
+    if (id == 1) { return 0xb663ff; }
+    if (id == 2) { return 0x38dfff; }
+    if (id == 3) { return 0xff4424; }
+    if (id == 4) { return 0xff591a; }
+    if (id == 5) { return 0x77cfff; }
+    if (id == 6) { return 0x74ff7c; }
+    return 0xffd979;
+}
+
+fn Highlight(id: int64) -> int64 {
+    if (id == 1) { return 0xe7b9ff; }
+    if (id == 2 || id == 5) { return 0xceffff; }
+    if (id == 6) { return 0xe0ff8c; }
+    if (id == 3 || id == 4) { return 0xffb644; }
+    return 0xffefba;
+}
+
+fn Jewel(fx: Effects,x: float64,y: float64,t: float64,hue: int64,light: int64) {
+    let pulse = 0.5+0.5*Math.Sin(t*2.9);
+    let a = t*1.5;
+    let px = x + 10.5*Math.Cos(a);
+    let py = y + 10.5*Math.Sin(a);
+    let f = Math.Pow(pulse,4.0);
+    fx.Sprite(0,x,y,16.0,16.0,0.0,hue,0.13+0.24*pulse);
+    fx.Sprite(0,px,py,8.0,8.0,0.0,hue,0.38+0.44*f);
+    fx.Sprite(1,px,py,6.0+11.0*f,5.0+6.0*f,0.18*Math.Sin(a),light,0.45+0.55*f);
+}
+
+// A tapered comet follows an animated quadratic Bezier. Each segment samples
+// a narrow transverse falloff, with a wider halo underneath the bright core.
+fn Arc(fx: Effects,phase: float64,x0: float64,y0: float64,x1: float64,y1: float64,
+       x2: float64,y2: float64,hue: int64,light: int64) {
+    var px = x0;
+    var py = y0;
+    var nx = 0.0;
+    var ny = 0.0;
+    var power = 0.0;
+    var i: int64 = 0;
+    while (i <= 28) {
+        let t = (i as float64)/28.0;
+        let m = 1.0-t;
+        let x = x0*m*m + 2.0*m*t*x1 + t*t*x2;
+        let y = y0*m*m + 2.0*m*t*y1 + t*t*y2;
+        let tail = Sat(1.0-2.5*Fract(phase-t));
+        let intensity = (0.20+tail*tail)*Math.Sin(t*3.14159265);
+        let dx = m*(x1-x0)+t*(x2-x1);
+        let dy = m*(y1-y0)+t*(y2-y1);
+        let gain = (0.62+0.38*tail)/Math.Max(0.0001,Math.Sqrt(dx*dx+dy*dy));
+        let vx = dy*gain;
+        let vy = -dx*gain;
+        if (i>0) {
+            fx.Join(px,py,nx,ny,x,y,vx,vy,6.2,hue,power*0.68,intensity*0.68);
+            fx.Join(px,py,nx,ny,x,y,vx,vy,1.35,light,power*0.91,intensity*0.91);
+        }
+        nx=vx;
+        ny=vy;
+        power=intensity;
+        px=x;
+        py=y;
+        i+=1;
+    }
+    let k = 1.0-phase;
+    let x = x0*k*k + 2.0*k*phase*x1 + phase*phase*x2;
+    let y = y0*k*k + 2.0*k*phase*y1 + phase*phase*y2;
+    let gain = Math.Sin(phase*3.14159265);
+    fx.Sprite(0,x,y,12.0,12.0,0.0,hue,0.92*gain);
+    fx.Sprite(1,x,y,8.0,8.0,0.35,light,gain);
+}
+
+fn Ribbons(fx: Effects,id: int64,t: float64,hue: int64,light: int64) {
+    let wave = Math.Sin(2.2*t);
+    let a = Fract(t*0.43);
+    let b = Fract(t*0.38+0.49);
+    if (id == 0) {
+        Arc(fx,a,4.0,88.0,111.0,163.0,97.0,37.0,hue,light);
+        Arc(fx,b,10.0,110.0,-15.0,59.0,55.0,4.0,hue,light);
+    } else if (id == 1) {
+        Arc(fx,a,5.0,77.0,61.0,154.0,105.0,54.0+wave*8.0,hue,light);
+        Arc(fx,b,98.0,63.0,96.0,-8.0,31.0,4.0,hue,light);
+    } else if (id == 2) {
+        Arc(fx,a,1.0,76.0,34.0,128.0+wave*12.0,101.0,75.0,hue,light);
+        Arc(fx,b,103.0,67.0,81.0,113.0-wave*11.0,-3.0,86.0,0x227aff,light);
+    } else if (id == 3) {
+        Arc(fx,a,91.0,31.0,116.0,88.0,15.0,112.0,hue,light);
+        Arc(fx,b,6.0,101.0,-7.0,53.0,47.0,8.0+wave*6.0,hue,light);
+    } else if (id == 4) {
+        Arc(fx,a,49.0,102.0,-5.0,84.0,1.0,33.0+wave*9.0,hue,light);
+        Arc(fx,a,51.0,102.0,105.0,84.0,99.0,33.0+wave*9.0,hue,light);
+    } else if (id == 5) {
+        Arc(fx,a,13.0,11.0,-14.0,80.0,41.0,107.0,hue,light);
+        Arc(fx,b,60.0,11.0,117.0,27.0,91.0,102.0,hue,light);
+    } else if (id == 6) {
+        Arc(fx,a,39.0,107.0,-9.0,94.0,14.0+wave*8.0,28.0,hue,light);
+        Arc(fx,b,92.0,103.0,108.0,9.0,36.0,4.0,hue,light);
+    } else {
+        Arc(fx,a,6.0,62.0,50.0,-47.0,94.0,62.0,hue,light);
+        Arc(fx,b,96.0,78.0,56.0,130.0,3.0,77.0,hue,light);
+    }
+}
+
+// Closed-form integration keeps isolated captures, live animation and seeks
+// identical. Each particle has its own lifetime, launch phase and velocity.
+fn Particles(fx: Effects,id: int64,t: float64,hue: int64,light: int64) {
+    var i: int64 = 0;
+    while (i < 23) {
+        let seed = ((i*173+id*43)%257) as float64;
+        let k = seed/257.0;
+        let a = Fract(seed*0.2360679775);
+        var sign = 1.0;
+        if (i%2 == 0) { sign = -1.0; }
+        let u = Fract(t*(0.31+0.43*k)+a);
+        let fade = Math.Sin(u*3.14159265);
+        let speed = 38.0 + 24.0*k;
+        let sway = Math.Sin(t*2.7+seed);
+        var x = 50.0 + sign*(31.0+16.0*a+6.0*sway);
+        var y = 104.0 - speed*u*1.6;
+        var size = 1.3+1.7*a;
+        if (id == 0) {
+            x = 50.0+sign*(12.0+32.0*a+u*(k*25.0-7.0));
+            y = 105.0-(100.0+80.0*k)*u+75.0*u*u;
+            fx.Sprite(0,x,y,1.2,3.2+2.0*k,sign*0.14,light,fade);
+        } else if (id == 1) {
+            y = 13.0+u*94.0;
+            if (i%3 == 0) {
+                fx.Sprite(4,x,y,5.4,8.6,sign+1.4*sway,hue,0.79*fade);
+                size = 0.8;
+            }
+        } else if (id == 2) {
+            x = 50.0+sign*(8.0+32.0*a+u*14.0);
+            y = 97.0 - (140.0+67.0*k)*u*(1.0-u);
+            // The drop returns to the same water line at u=1. Stretch the
+            // reflected light horizontally as its vertical velocity peaks.
+            let impact = Sat((u-0.78)/0.22);
+            fx.Sprite(0,x,97.0,3.0+14.0*impact,1.7,0.0,light,Math.Sin(impact*3.14159265));
+            fx.Sprite(0,x,y,2.4,2.5+3.3*Math.Abs(2.0*u-1.0),sign*(1.0-2.0*u)*0.4,light,fade);
+        } else if (id == 3) {
+            y = 2.0+u*104.0;
+            if (i%3 == 0) {
+                fx.Sprite(3,x,y,2.3+3.8*Math.Abs(sway),6.6,TAU*u*sign,hue,0.98*fade);
+                size=0.85;
+            }
+        } else if (id == 4) {
+            x = 50.0+sign*(18.0+25.0*a+u*11.0);
+            y = 105.0-u*42.0+8.0*sway;
+            fx.Sprite(6,x,y,5.0+3.0*k,10.0+7.0*a,sign*0.32,hue,0.67*fade);
+        } else if (id == 5) {
+            y = 3.0 + u*106.0;
+            if (i%3 == 0) {
+                fx.Sprite(5,x,y,5.8,5.8,t*0.7+seed,light,0.96*fade);
+            } else {
+                fx.Sprite(7,x,y,1.6,4.3,0.3,hue,0.53*fade);
+            }
+        } else if (id == 6) {
+            x += 7.0*Math.Cos(t*1.7+seed);
+            y += 6.0*Math.Sin(t*2.1+seed);
+            size *= 0.66+0.46*sway;
+            if (i%3 == 0) { fx.Sprite(7,x,y,4.8,6.5,sign*0.65+sway,hue,0.7*fade); }
+        } else {
+            let angle = -2.89+2.64*((i as float64)+0.5+0.24*sway)/23.0;
+            x = 50.0+45.0*Math.Cos(angle);
+            y = 54.0+45.0*Math.Sin(angle);
+            fx.Sprite(0,x,y,9.0+9.0*u,1.6+0.8*a,angle,light,fade*0.94);
+        }
+        fx.Sprite(0,x,y,size*3.1,size*3.1,0.0,hue,fade*0.64);
+        fx.Sprite(0,x,y,size,size,0.0,light,fade);
+        if (i%5 == 0) { fx.Sprite(1,x,y,5.9,4.8,sway,light,fade*fade); }
+        i+=1;
+    }
+}
+
+// Landmarks are measured in the original Dawn/Dusk artwork, before cropping.
+// Keep these rectangles aligned with Card() in main.wang. Local units use
+// the same 100 by 140 coordinate system as the trail and gem passes.
+fn U(id: int64, sourceX: float64) -> float64 {
+    if (id<4) { return (sourceX - ((id%2*512+1) as float64))*100.0/510.0; }
+    return (sourceX - ((id%2*529+5) as float64))*100.0/519.0;
+}
+
+fn V(id: int64, sourceY: float64) -> float64 {
+    if (id<4) { return (sourceY - ((id%4/2*768+5) as float64))*140.0/760.0; }
+    return (sourceY - ((id%4/2*743+1) as float64))*140.0/740.0;
+}
+
+// An iris with a narrow travelling reflection and a much shorter specular
+// flash. Only the reflection moves. The emission stays on the painted pupil.
+fn Iris(fx: Effects,x: float64,y: float64,angle: float64,t: float64,rgb: int64,power: float64) {
+    let beat = 0.5+0.5*Math.Sin(t);
+    let flash = Math.Pow(beat,5.0);
+    let dx = Math.Cos(t)*1.6;
+    let px = x + Math.Cos(angle)*dx;
+    let py = y + Math.Sin(angle)*dx;
+    fx.Sprite(0,x,y,10.0,5.6,angle,rgb,power*(0.33+beat*0.62));
+    fx.Sprite(0,x,y,5.5,2.6,angle,rgb,power*(0.58+beat*0.42));
+    fx.Sprite(0,px,py,1.8,1.5,angle,0xfff8d9,power*(0.4+0.58*beat));
+    fx.Sprite(1,px,py,13.0,4.8,angle*0.55,0xffffff,power*flash);
+}
+
+fn Subject(fx: Effects,id: int64,t: float64) {
+    let pulse = 0.5+0.5*Math.Sin(t*2.6);
+    let flash = pulse*pulse*pulse;
+    if (id==0) {
+        Iris(fx,U(id,289.0),V(id,255.0),0.33,t*3.1,0x94ff3d,1.0);
+        let x = U(id,375.0);
+        let y = V(id,159.0);
+        fx.Sprite(0,x,y,23.0,22.0,0.0,0xff9222,0.26+0.56*pulse);
+        // A moving prominence on the visible rim of the sun, above the horn.
+        var i: int64 = 0;
+        while (i<10) {
+            let u = Fract(t*0.28+(i as float64)*0.1);
+            let a = -1.66+2.43*u;
+            let d = 12.5+0.5*Math.Sin(t*4.0+u*18.0);
+            fx.Sprite(0,x+Math.Cos(a)*d,y+Math.Sin(a)*d,4.5,1.8,a,0xffc943,
+                      Math.Sin(u*3.14159265)*(0.48+0.49*Math.Sin(t*3.8-u*6.0)));
+            i+=1;
+        }
+        fx.Sprite(1,x+11.6,y-4.0,13.0,9.0,-0.32,0xfff2bd,0.13+0.87*flash);
+    } else if (id==1) {
+        Iris(fx,U(id,800.0),V(id,252.0),0.28,t*2.8,0xca57ff,1.0);
+        let x = U(id,888.0);
+        let y = V(id,471.0);
+        fx.Sprite(0,x,y,11.0,14.0,0.08,0xaf2fff,0.31+0.55*pulse);
+        fx.Sprite(7,x,y+4.0*Math.Cos(t*2.6),2.1,4.2,0.18,0xf8cdff,0.7*pulse);
+        fx.Sprite(1,x,y-2.0,10.0,8.0,0.32,0xf1bcff,flash);
+    } else if (id==2) {
+        // Follow the two curved crests to the right and left of the captain.
+        // Every droplet rises under its launch impulse and falls back to the foam.
+        var i: int64 = 0;
+        while (i<9) {
+            let n = i as float64;
+            let u = Fract(t*0.83+n*0.618);
+            let a = Math.Sin(3.14159265*u);
+            var x = U(id,427.0)-n*1.45-6.5*u;
+            var y = V(id,1224.0)+0.11*n*n;
+            if (i>=5) {
+                x = U(id,64.0)+(n-5.0)*2.5+4.0*u;
+                y = V(id,1265.0)-1.4*(n-5.0);
+            }
+            let rise = (8.0+4.0*Math.Sin(n*3.8))*4.0*u*(1.0-u);
+            fx.Sprite(0,x,y,7.4,2.3,-0.5,0x4cdfff,0.46*a);
+            fx.Sprite(0,x,y-rise,1.5,2.4,0.3,0xc3ffff,a);
+            if (i%3==0) { fx.Sprite(1,x,y-rise,4.2,3.8,0.3,0xcdffff,a*a); }
+            i+=1;
+        }
+        fx.Sprite(0,U(id,431.0),V(id,983.0),14.0,8.0,-0.96,0x42eaff,0.71*pulse);
+    } else if (id==3) {
+        Iris(fx,U(id,779.0),V(id,1053.0),0.29,t*2.5,0xff741b,1.0);
+        Iris(fx,U(id,873.0),V(id,1067.0),-0.29,t*2.5+0.21,0xff6625,0.67);
+        fx.Sprite(6,U(id,855.0),V(id,1005.0),4.0,8.5,0.35,0xff4a0a,0.16+0.67*pulse);
+    } else if (id==4) {
+        let x = U(id,353.0);
+        let y = V(id,258.0);
+        Iris(fx,U(id,313.0),V(id,219.0),-0.30,t*3.2,0xffab1a,0.86);
+        fx.Sprite(0,x,y,17.0,10.0,-0.15,0xff4c09,0.43+0.48*pulse);
+        fx.Sprite(1,x,y,11.0,6.0,-0.16,0xffe26d,0.34+0.63*flash);
+        var i: int64 = 0;
+        while (i<7) {
+            let n = i as float64;
+            let u = Fract(t*0.76+n/7.0);
+            let height = u*u*(11.0+4.0*Math.Cos(n*2.9));
+            fx.Sprite(6,x+16.0*u,y-height,2.0+u,3.6+u*3.0,0.98-u,0xff9329,
+                      Math.Sin(u*3.14159265)*0.76);
+            i+=1;
+        }
+    } else if (id==5) {
+        let x = U(id,660.0);
+        let y = V(id,443.0);
+        fx.Sprite(0,x,y,19.0,19.0,0.0,0x279fff,0.41+0.55*pulse);
+        fx.Sprite(5,x,y,9.5,9.5,-0.31*t,0x9cefff,0.38+0.52*pulse);
+        fx.Sprite(1,x,y,14.0,13.0,0.34,0xd9ffff,0.37+0.55*flash);
+        // Refracted points converge from the index, middle finger and thumb.
+        var i: int64 = 0;
+        while (i<3) {
+            var px = U(id,635.0);
+            var py = V(id,349.0);
+            if (i==1) { px=U(id,738.0); py=V(id,367.0); }
+            if (i==2) { px=U(id,783.0); py=V(id,499.0); }
+            let u = Fract(t*0.62+(i as float64)/3.0);
+            fx.Sprite(1,px,py,5.5,5.5,0.2,0xc9ffff,(1.0-u)*(1.0-u));
+            fx.Sprite(7,px+(x-px)*u,py+(y-py)*u,1.8,2.5,t+i as float64,0x74faff,
+                      Math.Sin(u*3.14159265)*0.82);
+            i+=1;
+        }
+    } else if (id==6) {
+        Iris(fx,U(id,232.0),V(id,998.0),-0.09,t*2.1,0x88ff26,1.0);
+        Iris(fx,U(id,356.0),V(id,1007.0),-0.08,t*2.1+0.11,0x88ff26,1.0);
+        let u = Fract(t*0.32);
+        fx.Sprite(1,U(id,72.0)+22.0*u,V(id,1257.0)+16.0*u*u,6.8,7.0,0.3,0xe5ff75,
+                  Math.Sin(u*3.14159265)*0.83);
+    } else {
+        let x = U(id,826.0);
+        let y = V(id,859.0);
+        fx.Sprite(0,x,y,12.0,14.0,-0.08,0x489dff,0.4+0.58*pulse);
+        fx.Sprite(1,x,y,12.0+8.0*flash,8.0+7.0*flash,-0.1,0xd7f9ff,0.44+0.53*pulse);
+        // A gold secondary reflection crosses the crown's smaller facets.
+        let u = Fract(t*0.39);
+        let px = x-15.0+30.0*u;
+        let py = y-0.6+15.0*(u-0.5)*(u-0.5);
+        fx.Sprite(1,px,py,8.7,5.1,0.22,0xffeb90,Math.Sin(u*3.14159265));
+    }
+}
+
+// Invoke on the active window after regions_end. No immediate-mode region
+// or queued solid can span this draw. The upper cost and lower power gems
+// use (0.12,0.10) and (0.88,0.90), leaving the lower title strip readable.
+pub fn Draw(v: gui.Ui,fx: Effects,id: int64,ms: int64,x: float64,y: float64,w: float64,h: float64,tilt: float64) {
+    Assert(v.host.rc==fx.owner && fx.texture!=0);
+    Assert(v.host.region_id==0 && v.host.vertices==0);
+    Assert(id>=0 && id<8);
+    if (w<=0.0 || h<=0.0) { return; }
+    let t = (ms as float64)*0.001 + (id as float64)*0.677;
+    let hue = Hue(id);
+    let light = Highlight(id);
+    fx.Reset(x+(v.origin_x as float64),y+(v.origin_y as float64),w,h,tilt);
+    Ribbons(fx,id,t,hue,light);
+    Particles(fx,id,t,hue,light);
+    Subject(fx,id,t);
+    Jewel(fx,12.0,14.0,t,hue,light);
+    Jewel(fx,88.0,126.0,t+2.1,hue,light);
+    fx.Submit();
+}

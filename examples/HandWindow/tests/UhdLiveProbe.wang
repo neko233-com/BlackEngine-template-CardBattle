@@ -1,0 +1,79 @@
+// Real-window HD pass. Only this probe requests a backbuffer capture.
+import gui;
+import fs;
+import "../src/UhdCapture.wang" as capture;
+
+@Version("1")
+
+fn Pixel(img: bytes, w: int64, h: int64, x: int64, y: int64) -> int64 {
+    let k = (54 + ((h - y - 1) * w + x) * 4) as int32;
+    return (img[k + 2] as int64) * 65536 + (img[k + 1] as int64) * 256 + (img[k] as int64);
+}
+
+fn Frame(v: gui.Ui, target: capture.Live, rect: ptr, color: int64, path: string) {
+    let id = Ptr.LoadI32(target.target.names);
+    let originalW = v.width;
+    let originalH = v.height;
+    capture.BeginLive(v, target);
+    Ptr.CallVoid(gui.gl_proc("glGetIntegerv"), 0x8ca6, rect);
+    Assert(Ptr.LoadI32(rect) == id);
+    Ptr.CallVoid(gui.gl_proc("glGetIntegerv"), 0x0ba2, rect);
+    Assert(Ptr.LoadI32(Ptr.Add(rect, 8)) == 720 && Ptr.LoadI32(Ptr.Add(rect, 12)) == 1280);
+    gui.box(v, 0, 0, 720, 1280, 0x122348);
+    gui.box(v, 0, 0, 720, 120, color);
+    gui.box(v, 0, 1160, 720, 120, 0x6f3060);
+    // A 2:1 reduction must average these neighboring source pixels.
+    gui.box(v, 320, 610, 80, 60, 0x0000ff);
+    var x: int64 = 320;
+    while (x < 400) {
+        gui.box(v, x, 610, 1, 60, 0xff0000);
+        x += 2;
+    }
+    capture.EndLive(v, target, 27, 19, 360, 640);
+    Assert(v.width == originalW && v.height == originalH);
+    Ptr.CallVoid(gui.gl_proc("glGetIntegerv"), 0x8ca6, rect);
+    Assert(Ptr.LoadI32(rect) == target.target.previousFbo);
+    gui.present(v);
+    let data = fs.read_byte_buf(path);
+    Assert(data.Len() == 54 + v.width * v.height * 4);
+    AssertEq(Pixel(data, v.width, v.height, 27, 19), color);
+    AssertEq(Pixel(data, v.width, v.height, 386, 658), 0x6f3060);
+    AssertEq(Pixel(data, v.width, v.height, 117, 324), 0x122348);
+    Assert(Pixel(data, v.width, v.height, 26, 19) != color);
+    Assert(Pixel(data, v.width, v.height, 27, 18) != color);
+    Assert(Pixel(data, v.width, v.height, 387, 658) != 0x6f3060);
+    Assert(Pixel(data, v.width, v.height, 386, 659) != 0x6f3060);
+    let mix = Pixel(data, v.width, v.height, 207, 339);
+    let red = mix / 65536;
+    let blue = mix % 256;
+    Io.Println("gpu fbo={id} 720x1280->360x640 linear red={red} blue={blue}");
+    Assert(red >= 126 && red <= 129 && blue >= 126 && blue <= 129);
+    AssertEq(mix / 256 % 256, 0);
+}
+
+fn main() {
+    fs.mkdir_all("build/uhd-test");
+    let v = gui.window("HD live probe", 450, 700);
+    gui.poll(v);
+    Assert(v.width >= 388 && v.height >= 660);
+    let target = capture.NewLive(v, 720, 1280);
+    let rect = Ptr.Alloc(16);
+    v.capture_path = "build/uhd-test/first.bmp";
+    Frame(v, target, rect, 0xbc3070, v.capture_path);
+    v.capture_path = "build/uhd-test/second.bmp";
+    Frame(v, target, rect, 0x189c5c, v.capture_path);
+    let id = Ptr.LoadI32(target.target.names);
+    let depth = Ptr.LoadI32(Ptr.Add(target.target.names, 8));
+    let color = Ptr.LoadI32(Ptr.Add(target.target.names, 16));
+    capture.ReleaseLive(v, target);
+    Assert(Ptr.IsNull(target.target.names));
+    Assert(Ptr.CallI32(gui.gl_proc("glIsFramebufferEXT"), id) == 0);
+    Assert(Ptr.CallI32(gui.gl_proc("glIsRenderbufferEXT"), depth) == 0);
+    Assert(Ptr.CallI32(gui.gl_proc("glIsTexture"), color) == 0);
+    Ptr.Free(rect);
+    gui.begin(v);
+    gui.box(v, 0, 0, v.width, v.height, 0x111827);
+    gui.present(v);
+    Io.Println("released HD target, window {v.width}x{v.height} restored");
+    gui.shutdown(v);
+}

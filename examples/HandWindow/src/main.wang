@@ -1,12 +1,29 @@
 import gui;
 import os;
+import "UhdCapture.wang" as uhd;
+import "Enchant.wang" as fx;
 import "../../../src/Hand.wang" as hand;
 import "Assets.wang" as assets;
 
 @Version("1")
 
 class Screen { x: int64; y: int64; w: int64; h: int64; }
-class Paint { push: ptr; mode: ptr; pop: ptr; }
+class Paint {
+    push: ptr; mode: ptr; pop: ptr;
+    bind: ptr; begin: ptr; end: ptr; coord: ptr; vertex: ptr; pair: ptr;
+    board: gui.Texture; ui: gui.Texture; dawn: gui.Texture; dusk: gui.Texture;
+    rule: gui.Texture;
+    lights: gui.Texture; effects: fx.Effects;
+    previous: hand.State; landed: int64;
+
+    fn Land(s: hand.State, ms: int64) {
+        self.landed = ms;
+        self.previous = new hand.State {
+            count: s.count, energy: s.energy, left: s.left, middle: s.middle, right: s.right,
+            pointer: s.pointer, held: s.held, focus: s.focus, x: s.x, y: s.y, status: s.status
+        };
+    }
+}
 
 fn Fit(width: int64, height: int64) -> Screen {
     var size = width / 9;
@@ -33,20 +50,66 @@ fn Pointer(v: gui.Ui, s: hand.State, costs: List<int64>, fit: Screen, code: int6
     return next;
 }
 
-fn Card(v: gui.Ui, t: gui.Texture, r: Screen, p: hand.Pose, hw: int64, hh: int64) {
+// The GUI's ordinary regions use one linear sample. Sample across mip levels
+// here so shrinking the painted filigree does not sparkle during a drag.
+fn Prepare(art: Paint, t: gui.Texture) {
+    let gen = gui.gl_proc("glGenerateMipmapEXT");
+    Assert(!Ptr.IsNull(gen) && t.image.id != 0);
+    let set = gui.gl_proc("glTexParameteri");
+    Ptr.CallVoid(art.push, 0x40000);
+    Ptr.CallVoid(art.bind, 3553, t.image.id);
+    Ptr.CallVoid(set, 3553, 10241, 9987);
+    Ptr.CallVoid(set, 3553, 10240, 9729);
+    Ptr.CallVoid(set, 3553, 10242, 33071);
+    Ptr.CallVoid(set, 3553, 10243, 33071);
+    Ptr.CallVoid(gen, 3553);
+    Ptr.CallVoid(art.pop);
+    Assert(Ptr.CallI32(gui.gl_proc("glGetError")) == 0);
+}
+
+fn Corner(art: Paint, x: float64, y: float64, u: float64, v: float64) {
+    Ptr.StoreF64(art.pair, u);
+    Ptr.StoreF64(Ptr.Add(art.pair, 8), v);
+    Ptr.CallVoid(art.coord, art.pair);
+    Ptr.StoreF64(art.pair, x);
+    Ptr.StoreF64(Ptr.Add(art.pair, 8), y);
+    Ptr.CallVoid(art.vertex, art.pair);
+}
+
+fn Sprite(art: Paint, t: gui.Texture, r: Screen, u: int64, a: int64, sw: int64, sh: int64,
+          cx: int64, cy: int64, hw: int64, hh: int64, slope: int64) {
     let k = (r.w as float64) / 360.0;
-    let x = (r.x as float64) + k * (p.x as float64);
-    let y = (r.y as float64) + k * (p.y as float64);
+    let x = (r.x as float64) + k * (cx as float64);
+    let y = (r.y as float64) + k * (cy as float64);
     let w = k * (hw as float64);
     let h = k * (hh as float64);
-    let dx = h * (p.tilt as float64) / 1000.0;
-    let dy = w * (p.tilt as float64) / 1000.0;
-    gui.regions_begin(v, t, false);
-    let ok = gui.projective_region(v, t, 0, 0, t.width, t.height,
-        x - w + dx, y - h - dy, 1.0, x + w + dx, y - h + dy, 1.0,
-        x + w - dx, y + h + dy, 1.0, x - w - dx, y + h - dy, 1.0, 0xffffff, 255);
-    gui.regions_end(v);
-    Assert(ok);
+    let dx = h * (slope as float64) / 1000.0;
+    let dy = w * (slope as float64) / 1000.0;
+    let left = (u as float64) / (t.width as float64);
+    let top = (a as float64) / (t.height as float64);
+    let right = ((u + sw) as float64) / (t.width as float64);
+    let bottom = ((a + sh) as float64) / (t.height as float64);
+    Ptr.CallVoid(art.bind, 3553, t.image.id);
+    Ptr.CallVoid(art.begin, 7);
+    Corner(art, x - w + dx, y - h - dy, left, top);
+    Corner(art, x + w + dx, y - h + dy, right, top);
+    Corner(art, x + w - dx, y + h + dy, right, bottom);
+    Corner(art, x - w - dx, y + h - dy, left, bottom);
+    Ptr.CallVoid(art.end);
+}
+
+fn Card(v: gui.Ui, art: Paint, r: Screen, id: int64, p: hand.Pose, hw: int64, hh: int64, ms: int64) {
+    Sprite(art, art.lights, r, 0, 0, 128, 176, p.x, p.y + 4, hw * 13 / 10, hh * 13 / 10, p.tilt);
+    let col = id % 2;
+    let row = id % 4 / 2;
+    if (id < 4) {
+        Sprite(art, art.dawn, r, col * 512 + 1, row * 768 + 5, 510, 760, p.x, p.y, hw, hh, p.tilt);
+    } else {
+        Sprite(art, art.dusk, r, col * 529 + 5, row * 743 + 1, 519, 740, p.x, p.y, hw, hh, p.tilt);
+    }
+    let k = (r.w as float64) / 360.0;
+    fx.Draw(v, art.effects, id, ms, (r.x as float64) + k * (p.x as float64), (r.y as float64) + k * (p.y as float64),
+        2.0 * k * (hw as float64), 2.0 * k * (hh as float64), (p.tilt as float64) / 1000.0);
 }
 
 fn Clamp(x: int64, lo: int64, hi: int64) -> int64 {
@@ -55,83 +118,189 @@ fn Clamp(x: int64, lo: int64, hi: int64) -> int64 {
     return x;
 }
 
-fn Draw(v: gui.Ui, paint: Paint, r: Screen, board: gui.Texture, cards: List<gui.Texture>, costs: List<int64>, s: hand.State) {
-    gui.begin(v);
-    // All textures here are already coloured. Use GL_REPLACE during this pass to
-    // bypass the v0.3.3 projective tint, which turns white red on Apple Silicon.
-    Ptr.CallVoid(paint.push, 0x40000);
-    Ptr.CallVoid(paint.mode, 0x2300, 0x2200, 0x1e01);
-    gui.hover_samples(v, true);
-    gui.box(v, 0, 0, v.width, v.height, 0x081227);
-    gui.regions_begin(v, board, false);
-    gui.region(v, board, 0, 0, board.width, board.height, r.x, r.y, r.w, r.h);
-    gui.regions_end(v);
+// Ease only the presentation. Picking and energy use the new state immediately.
+fn Settle(from: hand.Pose, to: hand.Pose, elapsed: int64) -> hand.Pose {
+    let t = Clamp(260 - elapsed, 0, 260);
+    let weight = t * t * (780 - 2 * t);
+    return new hand.Pose {
+        x: to.x + (from.x - to.x) * weight / 17576000,
+        y: to.y + (from.y - to.y) * weight / 17576000,
+        tilt: to.tilt + (from.tilt - to.tilt) * weight / 17576000
+    };
+}
+
+fn Submit(v: gui.Ui, art: Paint, r: Screen, costs: List<int64>, s: hand.State, ms: int64, inspect: int64) {
+    // v0.3.3 projective tint turns white red on Apple Silicon.
+    Assert(v.host.vertices == 0);
+    Ptr.CallVoid(art.push, 0x46001);
+    Ptr.CallVoid(gui.gl_proc("glEnable"), 3553);
+    Ptr.CallVoid(gui.gl_proc("glEnable"), 3042);
+    Ptr.CallVoid(gui.gl_proc("glDisable"), 2929);
+    Ptr.CallVoid(gui.gl_proc("glBlendFunc"), 770, 771);
+    Ptr.CallVoid(art.mode, 0x2300, 0x2200, 0x1e01);
+    Sprite(art, art.board, r, 0, 0, 941, 1672, 180, 320, 180, 320, 0);
+    Sprite(art, art.ui, r, 0, 0, 1536, 445, 180, 36, 104, 30, 0);
+    Sprite(art, art.rule, r, 0, 0, 768, 64, 78, 410, 50, 5, 0);
+    Sprite(art, art.rule, r, 0, 0, 768, 64, 282, 410, -50, 5, 0);
+    Sprite(art, art.rule, r, 0, 0, 768, 64, 97, 224, 78, 6, 0);
+    Sprite(art, art.rule, r, 0, 0, 768, 64, 263, 224, -78, 6, 0);
+    Sprite(art, art.ui, r, 1110, 452, 338, 514, 180, 224, 6, 9, 0);
+    let elapsed = ms - art.landed;
     let lane = hand.Target(s.x, s.y);
     let preview = hand.Preview(s, costs, s.x, s.y);
     var i: int64 = 0;
     while (i < 3) {
         let pos = hand.Slot(i);
-        if (s.held >= 0 && lane == i) {
-            var ink: int64 = 0xaa3344;
-            if (preview == "play") { ink = 0x1b927d; }
-            gui.box(v, r.x + (pos.x - 48) * r.w / 360, r.y + (pos.y - 66) * r.h / 640, 96 * r.w / 360, 132 * r.h / 640, ink);
-        }
+        Card(v, art, r, i, new hand.Pose { x: pos.x, y: 142, tilt: 0 }, 48, 68, ms);
+        Sprite(art, art.ui, r, 65, 460, 359, 506, pos.x, pos.y, 51, 69, 0);
         let played = hand.Lane(s, i);
-        if (played >= 0) { Card(v, cards.Get(played as int32), r, pos, 42, 59); }
+        if (played >= 0 && elapsed < 260 && art.previous.held == played) {
+            let start = new hand.Pose { x: art.previous.x, y: art.previous.y, tilt: 0 };
+            let mark = Settle(start, pos, elapsed);
+            let extra = 4 + elapsed * (100 - elapsed) / 650;
+            let lift = Clamp(extra, 0, 8);
+            Card(v, art, r, played + 3, mark, 46 + lift, 65 + lift * 14 / 10, ms);
+        } else if (played >= 0) { Card(v, art, r, played + 3, pos, 46, 65, ms); }
+        else { Sprite(art, art.ui, r, 514, 463, 490, 492, pos.x, pos.y, 19, 19, 0); }
+        if (s.held >= 0 && lane == i) {
+            var u: int64 = 256;
+            if (preview == "play") { u = 128; }
+            Sprite(art, art.lights, r, u, 0, 128, 176, pos.x, pos.y, 65, 88, 0);
+        }
+        let gemX = 146 + i * 34;
+        if (i < s.energy) {
+            Sprite(art, art.ui, r, 1110, 452, 338, 514, gemX, 410, 14, 21, 0);
+        } else { Sprite(art, art.ui, r, 514, 463, 490, 492, gemX, 410, 8, 8, 0); }
         i += 1;
     }
-    // Replace the static HUD readout with the current energy and drop result.
-    let y = r.y + 411 * r.h / 640;
-    let left = r.x + 8 * r.w / 360;
-    gui.box(v, r.x, r.y + 396 * r.h / 640, r.w, 31 * r.h / 640, 0x081227);
-    gui.label(v, left, y - 12, 112 * r.w / 360, "ENERGY   {s.energy} / 3", 0xf7d89c, 0x081227);
-    var hint = "Drag to play";
-    var tone: int64 = 0xf0e9d6;
-    if (s.held >= 0) {
-        if (preview == "play") { hint = "Release to play"; tone = 0x67efcc; }
-        else if (preview == "energy") { hint = "Low energy"; tone = 0xff90a0; }
-        else if (preview == "occupied") { hint = "Occupied"; tone = 0xff90a0; }
-        else { hint = "Choose a lane"; }
-    } else if (s.status == "play") { hint = "Played   /   R to reset"; }
-    else if (s.status == "energy") { hint = "Low energy   /   R to reset"; }
-    else if (s.status == "occupied") { hint = "Occupied"; }
-    gui.label(v, r.x + 145 * r.w / 360, y - 12, 210 * r.w / 360, hint, tone, 0x081227);
     i = 0;
     while (i < s.count) {
         if (hand.InHand(s, i) && s.held != i && s.focus != i) {
-            Card(v, cards.Get(i as int32), r, hand.Fan(s, i), 50, 70);
+            var pose = hand.Fan(s, i);
+            if (elapsed < 260) { pose = Settle(hand.Fan(art.previous, i), pose, elapsed); }
+            Card(v, art, r, i + 3, pose, 50, 70, ms);
         }
         i += 1;
     }
-    if (s.focus >= 0) { Card(v, cards.Get(s.focus as int32), r, hand.Raised(s), 56, 78); }
+    if (s.focus >= 0) { Card(v, art, r, s.focus + 3, hand.Raised(s), 56, 78, ms); }
     if (s.held >= 0) {
         let drag = new hand.Pose { x: Clamp(s.x, 52, 308), y: Clamp(s.y, 72, 565), tilt: 0 };
-        Card(v, cards.Get(s.held as int32), r, drag, 50, 70);
+        Card(v, art, r, s.held + 3, drag, 50, 70, ms);
     }
-    Ptr.CallVoid(paint.pop);
-    gui.present(v);
+    if (inspect >= 0) {
+        Sprite(art, art.lights, r, 62, 86, 4, 4, 180, 320, 180, 320, 0);
+        Card(v, art, r, inspect, new hand.Pose { x: 180, y: 320, tilt: 0 }, 130, 187, ms);
+    }
+    Ptr.CallVoid(art.pop);
+}
+
+fn Capture(v: gui.Ui, art: Paint, costs: List<int64>, mode: string) {
+    let root = "examples/HandWindow/build/";
+    var s = hand.Deal(costs, 3);
+    if (mode == "--gallery") {
+        let seq = uhd.NewPreview(720, 1280);
+        let r = Fit(720, 1280);
+        var i: int64 = 0;
+        while (i < 192) {
+            gui.poll(v);
+            Assert(!v.close);
+            let fbo = uhd.Begin(v, 720, 1280);
+            Submit(v, art, r, costs, s, i * 65, i / 24);
+            uhd.EndPreview(v, fbo, seq, root + "gallery-{i}.png");
+            i += 1;
+        }
+        Io.Println("8 cards x 24 frames at 720x1280");
+        return;
+    }
+    if (mode == "--motion") {
+        let seq = uhd.NewPreview(720, 1280);
+        let r = Fit(720, 1280);
+        var i: int64 = 0;
+        while (i < 72) {
+            gui.poll(v);
+            Assert(!v.close);
+            if (i == 16) { s = hand.Step(s, costs, "down", 0, 180, 520); }
+            if (i >= 17 && i <= 40) {
+                let t = i - 16;
+                let y = 520 - 214 * t * t * (72 - t * 2) / 13824;
+                s = hand.Step(s, costs, "move", 0, 180 + t * (24 - t) / 6, y);
+            }
+            if (i == 48) {
+                art.Land(s, i * 50);
+                s = hand.Step(s, costs, "up", 0, 180, 306);
+                Assert(s.middle == 2 && s.energy == 1);
+            }
+            let fbo = uhd.Begin(v, 720, 1280);
+            Submit(v, art, r, costs, s, i * 50, -1);
+            uhd.EndPreview(v, fbo, seq, root + "motion-{i}.png");
+            i += 1;
+        }
+        Io.Println("72 frames at 720x1280");
+        return;
+    }
+    var w: int64 = 720;
+    if (mode == "--4k") { w = 2160; }
+    let h = w * 16 / 9;
+    let t = uhd.Begin(v, w, h);
+    Submit(v, art, Fit(w, h), costs, s, 650, -1);
+    uhd.End(v, t, root + "table-{w}.png");
+}
+
+fn Close(v: gui.Ui, paint: Paint) {
+    Ptr.Free(paint.pair);
+    fx.Release(v, paint.effects);
+    gui.release_texture_for(v, paint.board);
+    gui.release_texture_for(v, paint.ui);
+    gui.release_texture_for(v, paint.dawn);
+    gui.release_texture_for(v, paint.dusk);
+    gui.release_texture_for(v, paint.lights);
+    gui.release_texture_for(v, paint.rule);
+    gui.shutdown(v);
 }
 
 fn main() {
     let args = Os.Args();
-    let smoke = args.Len() == 1 && args.Get(0) == "--smoke";
-    let once = args.Len() == 1 && args.Get(0) == "--once";
-    if (args.Len() > 0 && !smoke && !once) { Io.Println("Usage: starfall-hand-window [--smoke|--once]"); os.exit(1); }
-    let costs = assets.Bake();
+    var mode = "";
+    if (args.Len() == 1) { mode = args.Get(0); }
+    let capture = mode == "--hd" || mode == "--4k" || mode == "--motion" || mode == "--gallery";
+    if (args.Len() > 0 && mode != "--smoke" && mode != "--once" && mode != "--play4k" && mode != "--smoke4k" && !capture) { Io.Println("Usage: starfall-hand-window [--play4k|--smoke|--smoke4k|--once|--hd|--4k|--motion|--gallery]"); os.exit(1); }
+    let costs = assets.LoadDeal();
+    assets.CreateLights();
     var s = hand.Deal(costs, 3);
-    let v = gui.window("Starfall  /  CardBattle", 405, 720);
-    let paint = new Paint { push: gui.gl_proc("glPushAttrib"), mode: gui.gl_proc("glTexEnvi"), pop: gui.gl_proc("glPopAttrib") };
+    let v = gui.window("Starfall   /   Drag to play     1-8 Inspect     R Reset", 720, 1280);
+    let root = "examples/HandWindow/art/";
+    let paint = new Paint {
+        previous: hand.Deal(costs, 3), landed: -1000,
+        push: gui.gl_proc("glPushAttrib"), mode: gui.gl_proc("glTexEnvi"), pop: gui.gl_proc("glPopAttrib"),
+        bind: gui.gl_proc("glBindTexture"), begin: gui.gl_proc("glBegin"), end: gui.gl_proc("glEnd"),
+        coord: gui.gl_proc("glTexCoord2dv"), vertex: gui.gl_proc("glVertex2dv"), pair: Ptr.Alloc(16),
+        board: gui.texture_for(v, root + "Observatory.png"), ui: gui.texture_for(v, root + "Regalia.png"),
+        dawn: gui.texture_for(v, root + "Dawn.png"), dusk: gui.texture_for(v, root + "Dusk.png"),
+        rule: gui.texture_for(v, "examples/HandWindow/build/rule.png"),
+        lights: gui.texture_for(v, "examples/HandWindow/build/lights.png"), effects: fx.New(v)
+    };
     Assert(!Ptr.IsNull(paint.push) && !Ptr.IsNull(paint.mode) && !Ptr.IsNull(paint.pop));
-    let board = gui.texture_for(v, "examples/HandWindow/build/board.png");
-    Assert(board.width == 720 && board.height == 1280);
-    var cards: List<gui.Texture> = List.New();
-    var i: int32 = 0;
-    while (i < 5) {
-        let tex = gui.texture_for(v, "examples/HandWindow/build/card-{i}.png");
-        Assert(tex.width == 200 && tex.height == 280);
-        cards.Push(tex);
-        i += 1;
+    Assert(paint.board.width == 941 && paint.ui.width == 1536 && paint.dawn.width == 1024 && paint.dusk.width == 1059);
+    Prepare(paint, paint.board);
+    Prepare(paint, paint.ui);
+    Prepare(paint, paint.dawn);
+    Prepare(paint, paint.dusk);
+    Prepare(paint, paint.lights);
+    Prepare(paint, paint.rule);
+    if (capture) {
+        gui.poll(v);
+        Capture(v, paint, costs, mode);
+        Close(v, paint);
+        return;
     }
+    let smoke = mode == "--smoke" || mode == "--smoke4k";
+    let once = mode == "--once";
+    var width: int64 = 720;
+    if (mode == "--play4k" || mode == "--smoke4k") { width = 2160; }
+    let target = Fit(width, width * 16 / 9);
+    let live = uhd.NewLive(v, target.w, target.h);
+    let start = Time.NowMs();
+    var inspect: int64 = -1;
     var tick: int64 = 0;
     var done = false;
     var w: int64 = 0;
@@ -156,37 +325,49 @@ fn main() {
             if (tick == 4) { Assert(hand.Preview(s, costs, s.x, s.y) == "play"); v.capture_path = "examples/HandWindow/build/drag.bmp"; }
             if (tick == 5) { v.capture_path = "examples/HandWindow/build/play.bmp"; done = true; }
             tick += 1;
-            v.dirty = true;
         } else {
             var code = v.key;
+            var chosen = v.key - 49;
+            if (v.text.Len() == 1) { chosen = "12345678".IndexOf(v.text); }
+            if (s.held < 0 && chosen >= 0 && chosen < 8) {
+                if (chosen == inspect) { inspect = -1; } else { inspect = chosen; }
+            }
+            if (inspect >= 0) {
+                if (code == 513 || v.key == 82 || v.text == "r" || v.text == "R") { inspect = -1; }
+                code = 0;
+            }
             var x = v.host.x;
             var y = v.host.y;
             if (s.held >= 0 && code != 514 && !gui.has_capture(v)) { code = 516; }
             else if (v.host.hover && s.held < 0 && code != 513) { code = 512; x = v.host.hover_x; y = v.host.hover_y; }
             if (code == 513 || code == 512 || code == 514 || code == 516) {
+                let drop = !once && s.held >= 0 && code == 514;
+                if (drop) { paint.Land(s, Time.NowMs() - start); }
                 s = Pointer(v, s, costs, r, code, x, y);
-                v.dirty = true;
+                if (s.held >= 0 || (drop && s.status != "play")) { paint.landed = -1000; }
                 if (code == 514) { Io.Println("release laneIds={s.left},{s.middle},{s.right} energy={s.energy} status={s.status}"); }
                 if (once && s.status == "play") { v.capture_path = "examples/HandWindow/build/pointer.bmp"; done = true; }
             }
             if (v.key == 82 || v.text == "r" || v.text == "R") {
                 if (s.held >= 0) { gui.release_pointer(v); }
                 s = hand.Deal(costs, 3);
-                v.dirty = true;
+                paint.landed = -1000;
             }
         }
-        if (v.dirty) {
-            w = v.width; h = v.height;
-            Draw(v, paint, r, board, cards, costs, s);
-        }
-        Time.SleepMs(10);
+        w = v.width; h = v.height;
+        var ms = Time.NowMs() - start;
+        if (smoke) { ms = 650; }
+        uhd.BeginLive(v, live);
+        gui.hover_samples(v, true);
+        Submit(v, paint, target, costs, s, ms, inspect);
+        uhd.EndLive(v, live, r.x, r.y, r.w, r.h);
+        gui.present(v);
+        Time.SleepMs(8);
     }
+    uhd.ReleaseLive(v, live);
     let renderer = v.host.renderer;
     if (s.held >= 0) { gui.release_pointer(v); }
-    i = 0;
-    while (i < cards.Len()) { gui.release_texture_for(v, cards.Get(i)); i += 1; }
-    gui.release_texture_for(v, board);
-    gui.shutdown(v);
+    Close(v, paint);
     if (smoke) {
         Assert(done && s.middle == 2 && s.energy == 1 && s.held < 0);
         let a = assets.CheckCapture("fan", w, h);
@@ -194,7 +375,7 @@ fn main() {
         let c = assets.CheckCapture("drag", w, h);
         let d = assets.CheckCapture("play", w, h);
         Assert(a == b && a != c && c != d && a != d);
-        Io.Println("smoke ok {renderer} {w}x{h} energy={s.energy} middle={s.middle}");
+        Io.Println("smoke ok {renderer} target={target.w}x{target.h} window={w}x{h} energy={s.energy} middle={s.middle}");
     }
     if (once) { Assert(done); assets.CheckCapture("pointer", w, h); }
 }

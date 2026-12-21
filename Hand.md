@@ -1,6 +1,6 @@
 # Starfall 手牌回放
 
-[打开原生手牌窗口](examples/HandWindow/README.md)，使用独立的 wang-gui 依赖。
+[打开 HD / 4K 原生手牌窗口](examples/HandWindow/README.md) 可查看八张动态卡牌。以下是独立的 CPU 回归入口，用于复验手牌规则与旧版画面。
 
 在 CardBattle 仓库根目录用 PowerShell 7.7+ 运行。以下命令使用同级 BlackEngine 的进程守护和本机 Wang 编译器。执行当前目录里的源码，输出到本地 `build/hand/`。
 
