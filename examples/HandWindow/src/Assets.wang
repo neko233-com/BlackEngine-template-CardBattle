@@ -1,3 +1,4 @@
+import "../../../src/Logger.wang" as Logger;
 import png;
 import io;
 import fs;
@@ -118,6 +119,6 @@ pub fn CheckCapture(name: string, w: int64, h: int64) -> int64 {
     let encoded = png.encode_rgba8(rgba, 0, w as int32, h as int32, stride as int32, 140000000);
     Assert(encoded.ok);
     fs.write_byte_buf("examples/HandWindow/build/" + name + ".png", encoded.data);
-    Io.Println("gpu {name}={hash} nonblack={lit} blue={blue}");
+    Logger.Info("gpu {name}={hash} nonblack={lit} blue={blue}");
     return hash;
 }

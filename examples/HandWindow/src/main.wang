@@ -1,3 +1,4 @@
+import "../../../src/Logger.wang" as Logger;
 import gui;
 import os;
 import "UhdCapture.wang" as uhd;
@@ -209,7 +210,7 @@ fn Capture(v: gui.Ui, art: Paint, costs: List<int64>, mode: string) {
             uhd.EndPreview(v, fbo, seq, root + "gallery-{i}.png");
             i += 1;
         }
-        Io.Println("8 cards x 24 frames at 720x1280");
+        Logger.Info("8 cards x 24 frames at 720x1280");
         return;
     }
     if (mode == "--motion") {
@@ -235,7 +236,7 @@ fn Capture(v: gui.Ui, art: Paint, costs: List<int64>, mode: string) {
             uhd.EndPreview(v, fbo, seq, root + "motion-{i}.png");
             i += 1;
         }
-        Io.Println("72 frames at 720x1280");
+        Logger.Info("72 frames at 720x1280");
         return;
     }
     var w: int64 = 720;
@@ -263,7 +264,7 @@ fn main() {
     var mode = "";
     if (args.Len() == 1) { mode = args.Get(0); }
     let capture = mode == "--hd" || mode == "--4k" || mode == "--motion" || mode == "--gallery";
-    if (args.Len() > 0 && mode != "--smoke" && mode != "--once" && mode != "--play4k" && mode != "--smoke4k" && !capture) { Io.Println("Usage: starfall-hand-window [--play4k|--smoke|--smoke4k|--once|--hd|--4k|--motion|--gallery]"); os.exit(1); }
+    if (args.Len() > 0 && mode != "--smoke" && mode != "--once" && mode != "--play4k" && mode != "--smoke4k" && !capture) { Logger.Info("Usage: starfall-hand-window [--play4k|--smoke|--smoke4k|--once|--hd|--4k|--motion|--gallery]"); os.exit(1); }
     let costs = assets.LoadDeal();
     assets.CreateLights();
     var s = hand.Deal(costs, 3);
@@ -345,7 +346,7 @@ fn main() {
                 if (drop) { paint.Land(s, Time.NowMs() - start); }
                 s = Pointer(v, s, costs, r, code, x, y);
                 if (s.held >= 0 || (drop && s.status != "play")) { paint.landed = -1000; }
-                if (code == 514) { Io.Println("release laneIds={s.left},{s.middle},{s.right} energy={s.energy} status={s.status}"); }
+                if (code == 514) { Logger.Debug("release laneIds={s.left},{s.middle},{s.right} energy={s.energy} status={s.status}"); }
                 if (once && s.status == "play") { v.capture_path = "examples/HandWindow/build/pointer.bmp"; done = true; }
             }
             if (v.key == 82 || v.text == "r" || v.text == "R") {
@@ -375,7 +376,7 @@ fn main() {
         let c = assets.CheckCapture("drag", w, h);
         let d = assets.CheckCapture("play", w, h);
         Assert(a == b && a != c && c != d && a != d);
-        Io.Println("smoke ok {renderer} target={target.w}x{target.h} window={w}x{h} energy={s.energy} middle={s.middle}");
+        Logger.Info("smoke ok {renderer} target={target.w}x{target.h} window={w}x{h} energy={s.energy} middle={s.middle}");
     }
     if (once) { Assert(done); assets.CheckCapture("pointer", w, h); }
 }

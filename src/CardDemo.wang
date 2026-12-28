@@ -1,3 +1,4 @@
+import "Logger.wang" as Logger;
 // CardDemo — deterministic card battle template wiring: load scene, render two
 // flip states (rest pose and mid-flip sweep), dump PNG shots.
 
@@ -117,9 +118,9 @@ pub fn RunDemo(verbose: bool) -> DemoReport {
     let stable = frame.FrameHash(imgAgain) == hashes.Get(0);
     let differ = hashes.Get(0) != hashes.Get(1);
     if (verbose) {
-        Io.Println("cardbattle-template cards={sc.cards.Len()} lanes={sc.lanes.Len()} silks={sc.silks.Len()} lane_fx={sc.laneFx.Len()} global_fx={sc.globalFx.Len()} flip_index={idx}");
-        Io.Println("cardbattle-template pixels={totalPixels} board={totalBoard} lanes={totalLane} cards={totalCard} face={totalFace} back={totalBack} edge={totalEdge} holo={totalHolo} shadow={totalShadow} silk={totalSilk} silk_curves={totalCurves} silk_knots={totalKnots} aura={totalAura} lane_fx={totalLaneFx} global_fx={totalGlobalFx} select={totalSelect} stable={stable} differ={differ}");
-        Io.Println("cardbattle-template hash_a={hashes.Get(0)} hash_b={hashes.Get(1)}");
+        Logger.Info("cardbattle-template cards={sc.cards.Len()} lanes={sc.lanes.Len()} silks={sc.silks.Len()} lane_fx={sc.laneFx.Len()} global_fx={sc.globalFx.Len()} flip_index={idx}");
+        Logger.Info("cardbattle-template pixels={totalPixels} board={totalBoard} lanes={totalLane} cards={totalCard} face={totalFace} back={totalBack} edge={totalEdge} holo={totalHolo} shadow={totalShadow} silk={totalSilk} silk_curves={totalCurves} silk_knots={totalKnots} aura={totalAura} lane_fx={totalLaneFx} global_fx={totalGlobalFx} select={totalSelect} stable={stable} differ={differ}");
+        Logger.Info("cardbattle-template hash_a={hashes.Get(0)} hash_b={hashes.Get(1)}");
     }
     return new DemoReport {
         ok: true, error: "", hashes: hashes, paths: paths, hashStable: stable, framesDiffer: differ,

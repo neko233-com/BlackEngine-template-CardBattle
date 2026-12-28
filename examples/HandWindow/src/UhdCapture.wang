@@ -1,3 +1,4 @@
+import "../../../src/Logger.wang" as Logger;
 // One offscreen pass on the current wang-gui compatibility context.
 // Call Begin at a frame boundary; submit ordinary GUI draws, then End without present.
 import gui;
@@ -26,7 +27,7 @@ pub class Target {
 }
 
 fn Fail(msg: string) {
-    Io.Println("HandWindow offscreen capture failed: " + msg);
+    Logger.Error("HandWindow offscreen capture failed: " + msg);
     os.exit(1);
 }
 
@@ -328,7 +329,7 @@ pub fn End(v: gui.Ui, t: Target, path: string) {
     let encoded = png.encode_rgba8(rgba, 0, w as int32, h as int32, stride as int32, 134217728);
     if (!encoded.ok) { Fail("PNG " + encoded.code); }
     fs.write_byte_buf(path, encoded.data);
-    Io.Println("capture {w}x{h} bytes={encoded.data.Len()} path={path}");
+    Logger.Info("capture {w}x{h} bytes={encoded.data.Len()} path={path}");
 }
 
 // For a sequence, construct this once. Each scanline occupies a stored DEFLATE

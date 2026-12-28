@@ -1,3 +1,4 @@
+import "Logger.wang" as Logger;
 import io;
 import fs;
 import png;
@@ -36,7 +37,7 @@ fn Shot(view: hud.View, s: hand.State, img: frame.Image, name: string) {
     image_io.SavePng(img, path);
     let hash = frame.FrameHash(img);
     let pixels = frame.Nonblack(img);
-    Io.Println("hand path={path} hash={hash} pixels={pixels} status={s.status} held={s.held} lanes={s.left},{s.middle},{s.right} energy={s.energy}");
+    Logger.Info("hand path={path} hash={hash} pixels={pixels} status={s.status} held={s.held} lanes={s.left},{s.middle},{s.right} energy={s.energy}");
 }
 
 pub fn Replay(args: [string]) -> bool {
@@ -50,7 +51,7 @@ pub fn Replay(args: [string]) -> bool {
         let raw = fs.read_byte_buf("src/resources/starfall.png");
         atlas = png.decode_rgba8(raw, 0, raw.Len(), 8388608, 6290064);
         if (!atlas.ok || atlas.width < 64 || atlas.height < 64) {
-            Io.Println("starfall atlas failed code={atlas.code}");
+            Logger.Error("starfall atlas failed code={atlas.code}");
             return false;
         }
     }

@@ -1,3 +1,4 @@
+import "Logger.wang" as Logger;
 // Showcase runner: deterministic 3D animation frames (draw-card, pack opening, select pose).
 
 import io;
@@ -81,7 +82,7 @@ pub fn RunShowcase(verbose: bool, w: int64, h: int64) -> ShowReport {
     let drawDiffer = drawHashes.Get(0) != drawHashes.Get(1) && drawHashes.Get(0) != drawHashes.Get(2) && drawHashes.Get(1) != drawHashes.Get(2);
     let packDiffer = packHashes.Get(0) != packHashes.Get(1) && packHashes.Get(0) != packHashes.Get(2) && packHashes.Get(1) != packHashes.Get(2);
     if (verbose) {
-        Io.Println("cardbattle-showcase frames={paths.Len()} draw_differ={drawDiffer} pack_differ={packDiffer} sparks={totalSparks}");
+        Logger.Info("cardbattle-showcase frames={paths.Len()} draw_differ={drawDiffer} pack_differ={packDiffer} sparks={totalSparks}");
     }
     return new ShowReport { ok: true, error: "", paths: paths, hashes: hashes, drawFrames: 3, packFrames: 3, drawDiffer: drawDiffer, packDiffer: packDiffer, sparks: totalSparks };
 }
