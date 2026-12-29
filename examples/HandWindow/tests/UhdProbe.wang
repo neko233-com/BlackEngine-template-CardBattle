@@ -8,15 +8,15 @@ import "../src/UhdCapture.wang" as capture;
 @Version("1")
 
 fn ProbePixel(d: png.Decoded, x: int64, y: int64, color: int64) {
-    let k = ((y * (d.width as int64) + x) * 4) as int32;
-    let rgb = (d.data[k] as int64) * 65536 + (d.data[k + 1] as int64) * 256 + (d.data[k + 2] as int64);
+    const k = ((y * (d.width as int64) + x) * 4) as int32;
+    const rgb = (d.data[k] as int64) * 65536 + (d.data[k + 1] as int64) * 256 + (d.data[k + 2] as int64);
     AssertEq(rgb, color);
     AssertEq(d.data[k + 3] as int64, 255);
 }
 
 fn CheckPng(path: string, w: int64, h: int64) {
-    let file = fs.read_byte_buf(path);
-    let d = png.decode_rgba8(file, 0, file.Len(), 40000000, 40000000);
+    const file = fs.read_byte_buf(path);
+    const d = png.decode_rgba8(file, 0, file.Len(), 40000000, 40000000);
     Assert(d.ok && d.width == w && d.height == h);
     ProbePixel(d, 0, 0, 0xa0143c);
     ProbePixel(d, w - 1, h - 1, 0x154da4);
@@ -34,18 +34,18 @@ fn CheckPng(path: string, w: int64, h: int64) {
 }
 
 fn Fbo() -> int64 {
-    let p = Ptr.Alloc(4);
+    const p = Ptr.Alloc(4);
     Ptr.CallVoid(gui.gl_proc("glGetIntegerv"), 0x8ca6, p);
-    let f = Ptr.LoadI32(p);
+    const f = Ptr.LoadI32(p);
     Ptr.Free(p);
     return f;
 }
 
 fn Sample(v: gui.Ui, w: int64, h: int64, path: string) {
-    let old = Fbo();
-    let width = v.width;
-    let height = v.height;
-    let t = capture.Begin(v, w, h);
+    const old = Fbo();
+    const width = v.width;
+    const height = v.height;
+    const t = capture.Begin(v, w, h);
     Assert(Fbo() != old);
     Assert(v.width == width && v.height == height);
     // Force a zero framebuffer alpha and check the exported image stays opaque.
@@ -66,12 +66,12 @@ fn Sample(v: gui.Ui, w: int64, h: int64, path: string) {
 }
 
 fn Sequence(v: gui.Ui, count: int64) {
-    let preview = capture.NewPreview(720, 1280);
-    let path = "build/uhd-test/preview.png";
-    let start = gui.micros();
+    const preview = capture.NewPreview(720, 1280);
+    const path = "build/uhd-test/preview.png";
+    const start = gui.micros();
     var i: int64 = 0;
     while (i < count) {
-        let t = capture.Begin(v, 720, 1280);
+        const t = capture.Begin(v, 720, 1280);
         Ptr.CallVoid(gui.gl_proc("glColorMask"), 1, 1, 1, 0);
         gui.box(v, 0, 0, 720, 1280, 0x112255);
         gui.box(v, i, 0, 1, 1, 0xf8c470);
@@ -80,9 +80,9 @@ fn Sequence(v: gui.Ui, count: int64) {
         i += 1;
         if (count > 2 && i % 10 == 0) { Io.Println("preview frames={i}"); }
     }
-    let elapsed = gui.micros() - start;
-    let data = fs.read_byte_buf(path);
-    let d = png.decode_rgba8(data, 0, data.Len(), 4000000, 4000000);
+    const elapsed = gui.micros() - start;
+    const data = fs.read_byte_buf(path);
+    const d = png.decode_rgba8(data, 0, data.Len(), 4000000, 4000000);
     Assert(d.ok && d.width == 720 && d.height == 1280);
     ProbePixel(d, count - 1, 0, 0xf8c470);
     ProbePixel(d, 0, 0, 0x112255);
@@ -92,19 +92,19 @@ fn Sequence(v: gui.Ui, count: int64) {
 
 fn main() {
     fs.mkdir_all("build/uhd-test");
-    let v = gui.window("GPU capture test", 270, 480);
+    const v = gui.window("GPU capture test", 270, 480);
     gui.poll(v);
     Assert(v.width > 0 && v.height > 0);
     Sample(v, 720, 1280, "build/uhd-test/hd.png");
     Sample(v, 2160, 3840, "build/uhd-test/4k.png");
-    let args = Os.Args();
+    const args = Os.Args();
     if (args.Len() == 1 && args.Get(0) == "--soak") { Sequence(v, 60); }
     else { Sequence(v, 2); }
     gui.begin(v);
     gui.box(v, 0, 0, v.width, v.height, 0x1b7851);
     v.capture_path = "build/uhd-test/live.bmp";
     gui.present(v);
-    let live = fs.read_byte_buf("build/uhd-test/live.bmp");
+    const live = fs.read_byte_buf("build/uhd-test/live.bmp");
     Assert(live.Len() == 54 + v.width * v.height * 4);
     Assert(live[54] == 81 && live[55] == 120 && live[56] == 27);
     Io.Println("restored {v.host.renderer} window={v.width}x{v.height} pixel=ok");

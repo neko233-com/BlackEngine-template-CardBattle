@@ -5,7 +5,7 @@ import "../src/Frame.wang" as frame;
 
 @Test
 fn AtlasQuadrantsAndChrome() {
-    let rgba = Bytes.New(16384);
+    const rgba = Bytes.New(16384);
     var i: int32 = 0;
     while (i < 4096) {
         rgba[i * 4] = (i % 64) / 32 * 150;
@@ -14,12 +14,12 @@ fn AtlasQuadrantsAndChrome() {
         rgba[i * 4 + 3] = 255;
         i += 1;
     }
-    let encoded = png.encode_rgba8(rgba, 0, 64, 64, 256, 65536);
+    const encoded = png.encode_rgba8(rgba, 0, 64, 64, 256, 65536);
     Assert(encoded.ok);
-    let a = png.decode_rgba8(encoded.data, 0, encoded.data.Len(), 65536, 65536);
+    const a = png.decode_rgba8(encoded.data, 0, encoded.data.Len(), 65536, 65536);
     Assert(a.ok);
-    let img = frame.ImageNew(100, 140);
-    let c = scene.DefaultScene().cards.Get(0);
+    const img = frame.ImageNew(100, 140);
+    const c = scene.DefaultScene().cards.Get(0);
     c.style = 4;
     art.Paint(img, c, a, 1);
     AssertEq(frame.GetPixel(img, 50, 62), frame.PackRgb(0, 170, 70));

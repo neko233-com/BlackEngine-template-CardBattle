@@ -6,14 +6,14 @@ import "../src/UhdCapture.wang" as capture;
 @Version("1")
 
 fn Pixel(img: bytes, w: int64, h: int64, x: int64, y: int64) -> int64 {
-    let k = (54 + ((h - y - 1) * w + x) * 4) as int32;
+    const k = (54 + ((h - y - 1) * w + x) * 4) as int32;
     return (img[k + 2] as int64) * 65536 + (img[k + 1] as int64) * 256 + (img[k] as int64);
 }
 
 fn Frame(v: gui.Ui, target: capture.Live, rect: ptr, color: int64, path: string) {
-    let id = Ptr.LoadI32(target.target.names);
-    let originalW = v.width;
-    let originalH = v.height;
+    const id = Ptr.LoadI32(target.target.names);
+    const originalW = v.width;
+    const originalH = v.height;
     capture.BeginLive(v, target);
     Ptr.CallVoid(gui.gl_proc("glGetIntegerv"), 0x8ca6, rect);
     Assert(Ptr.LoadI32(rect) == id);
@@ -34,7 +34,7 @@ fn Frame(v: gui.Ui, target: capture.Live, rect: ptr, color: int64, path: string)
     Ptr.CallVoid(gui.gl_proc("glGetIntegerv"), 0x8ca6, rect);
     Assert(Ptr.LoadI32(rect) == target.target.previousFbo);
     gui.present(v);
-    let data = fs.read_byte_buf(path);
+    const data = fs.read_byte_buf(path);
     Assert(data.Len() == 54 + v.width * v.height * 4);
     AssertEq(Pixel(data, v.width, v.height, 27, 19), color);
     AssertEq(Pixel(data, v.width, v.height, 386, 658), 0x6f3060);
@@ -43,9 +43,9 @@ fn Frame(v: gui.Ui, target: capture.Live, rect: ptr, color: int64, path: string)
     Assert(Pixel(data, v.width, v.height, 27, 18) != color);
     Assert(Pixel(data, v.width, v.height, 387, 658) != 0x6f3060);
     Assert(Pixel(data, v.width, v.height, 386, 659) != 0x6f3060);
-    let mix = Pixel(data, v.width, v.height, 207, 339);
-    let red = mix / 65536;
-    let blue = mix % 256;
+    const mix = Pixel(data, v.width, v.height, 207, 339);
+    const red = mix / 65536;
+    const blue = mix % 256;
     Io.Println("gpu fbo={id} 720x1280->360x640 linear red={red} blue={blue}");
     Assert(red >= 126 && red <= 129 && blue >= 126 && blue <= 129);
     AssertEq(mix / 256 % 256, 0);
@@ -53,18 +53,18 @@ fn Frame(v: gui.Ui, target: capture.Live, rect: ptr, color: int64, path: string)
 
 fn main() {
     fs.mkdir_all("build/uhd-test");
-    let v = gui.window("HD live probe", 450, 700);
+    const v = gui.window("HD live probe", 450, 700);
     gui.poll(v);
     Assert(v.width >= 388 && v.height >= 660);
-    let target = capture.NewLive(v, 720, 1280);
-    let rect = Ptr.Alloc(16);
+    const target = capture.NewLive(v, 720, 1280);
+    const rect = Ptr.Alloc(16);
     v.capture_path = "build/uhd-test/first.bmp";
     Frame(v, target, rect, 0xbc3070, v.capture_path);
     v.capture_path = "build/uhd-test/second.bmp";
     Frame(v, target, rect, 0x189c5c, v.capture_path);
-    let id = Ptr.LoadI32(target.target.names);
-    let depth = Ptr.LoadI32(Ptr.Add(target.target.names, 8));
-    let color = Ptr.LoadI32(Ptr.Add(target.target.names, 16));
+    const id = Ptr.LoadI32(target.target.names);
+    const depth = Ptr.LoadI32(Ptr.Add(target.target.names, 8));
+    const color = Ptr.LoadI32(Ptr.Add(target.target.names, 16));
     capture.ReleaseLive(v, target);
     Assert(Ptr.IsNull(target.target.names));
     Assert(Ptr.CallI32(gui.gl_proc("glIsFramebufferEXT"), id) == 0);

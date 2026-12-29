@@ -9,13 +9,13 @@ import "../../../src/CardScene.wang" as scene;
 
 // The painted badges and nameplates must agree with the playable scene.
 pub fn LoadDeal() -> List<int64> {
-    let sc = scene.ParseScene(io.read_all("src/resources/hand-scene.txt"));
+    const sc = scene.ParseScene(io.read_all("src/resources/hand-scene.txt"));
     Assert(sc.Ok && sc.Data.cards.Len() == 8);
-    let labels = "HELIO:2:4 VIOLET:4:7 PULSE:3:6 LUNA:1:3 SOL:4:9 RAVEN:2:5 DRAKE:0:1 MINT:3:6".Split(" ");
+    const labels = "HELIO:2:4 VIOLET:4:7 PULSE:3:6 LUNA:1:3 SOL:4:9 RAVEN:2:5 DRAKE:0:1 MINT:3:6".Split(" ");
     var costs: List<int64> = List.New();
     var i: int32 = 0;
     while (i < 8) {
-        let card = sc.Data.cards.Get(i);
+        const card = sc.Data.cards.Get(i);
         Assert(labels.Get(i) == "{card.name}:{card.cost}:{card.power}");
         if (i >= 3) { costs.Push(card.cost); }
         i += 1;
@@ -25,46 +25,46 @@ pub fn LoadDeal() -> List<int64> {
 
 // A gold rule with a tapered tip, set into the felt on either side of the mana.
 fn Filigree() {
-    let raw = Bytes.New(768 * 64 * 4);
+    const raw = Bytes.New(768 * 64 * 4);
     var i: int32 = 0;
     while (i < 768 * 64) {
-        let x = (i % 768) as float64;
-        let y = Math.Abs((i / 768) as float64 - 31.5);
-        let edge = Math.Min(x, 767.0 - x);
-        let band = 1.0 + edge / 190.0;
-        let diamond = Math.Abs(x - 700.0) + y * 1.7;
+        const x = (i % 768) as float64;
+        const y = Math.Abs((i / 768) as float64 - 31.5);
+        const edge = Math.Min(x, 767.0 - x);
+        const band = 1.0 + edge / 190.0;
+        const diamond = Math.Abs(x - 700.0) + y * 1.7;
         var d = band - y;
         if (x > 627.0) { d = Math.Max(d, 2.2 - Math.Abs(27.0 - diamond)); }
         if (diamond < 12.0) { d = 12.0 - diamond; }
-        let lit = Math.Min(1.0, Math.Max(0.0, d + 0.5));
-        let fade = Math.Min(1.0, edge / 70.0);
-        let glow = lit * 0.88 + 0.12 * Math.Max(0.0, 1.0 - y / 30.0);
-        let gold = 125.0 + 90.0 * lit;
-        let alpha = 255.0 * fade * glow;
+        const lit = Math.Min(1.0, Math.Max(0.0, d + 0.5));
+        const fade = Math.Min(1.0, edge / 70.0);
+        const glow = lit * 0.88 + 0.12 * Math.Max(0.0, 1.0 - y / 30.0);
+        const gold = 125.0 + 90.0 * lit;
+        const alpha = 255.0 * fade * glow;
         raw[4*i] = 255;
         raw[4*i+1] = gold as int32;
         raw[4*i+2] = 111;
         raw[4*i+3] = alpha as int32;
         i += 1;
     }
-    let data = png.encode_rgba8(raw, 0, 768, 64, 3072, 4194304);
+    const data = png.encode_rgba8(raw, 0, 768, 64, 3072, 4194304);
     Assert(data.ok);
     fs.write_byte_buf("examples/HandWindow/build/rule.png", data.data);
 }
 
 // Soft rounded contact shadow and two target outlines. One upload per launch.
 pub fn CreateLights() {
-    let raw = Bytes.New(384 * 176 * 4);
+    const raw = Bytes.New(384 * 176 * 4);
     var i: int32 = 0;
     while (i < 384 * 176) {
-        let kind = i % 384 / 128;
-        let x = (i % 128) as float64;
-        let y = (i / 384) as float64;
+        const kind = i % 384 / 128;
+        const x = (i % 128) as float64;
+        const y = (i / 384) as float64;
         var dx = Math.Abs(x - 63.5) - 42.0;
         var dy = Math.Abs(y - 87.5) - 62.0;
         if (dx < 0.0) { dx = 0.0; }
         if (dy < 0.0) { dy = 0.0; }
-        let d = Math.Sqrt(dx * dx + dy * dy) - 8.0;
+        const d = Math.Sqrt(dx * dx + dy * dy) - 8.0;
         var a = (13.0 - d) / 20.0;
         if (kind > 0) {
             raw[i * 4] = 40;
@@ -74,10 +74,10 @@ pub fn CreateLights() {
             a = 1.0 - Math.Abs(d - 2.0) / 12.0;
         }
         if (a > 1.0) { a = 1.0; }
-        if (a > 0.0) { let shade = a * a * 230.0; raw[i * 4 + 3] = shade as int32; }
+        if (a > 0.0) { const shade = a * a * 230.0; raw[i * 4 + 3] = shade as int32; }
         i += 1;
     }
-    let data = png.encode_rgba8(raw, 0, 384, 176, 1536, 4194304);
+    const data = png.encode_rgba8(raw, 0, 384, 176, 1536, 4194304);
     Assert(data.ok);
     fs.mkdir_all("examples/HandWindow/build");
     Filigree();
@@ -86,19 +86,19 @@ pub fn CreateLights() {
 
 // wang-gui reads back a bottom-up 32-bit BGRX backbuffer with a 54-byte BMP header.
 pub fn CheckCapture(name: string, w: int64, h: int64) -> int64 {
-    let bytesIn = fs.read_byte_buf("examples/HandWindow/build/" + name + ".bmp");
+    const bytesIn = fs.read_byte_buf("examples/HandWindow/build/" + name + ".bmp");
     Assert(bytesIn.Len() == 54 + w * h * 4);
     Assert(bytesIn[0] == 66 && bytesIn[1] == 77 && bytesIn[10] == 54);
     Assert(w > 0 && h > 0 && w <= 7680 && h <= 7680 && w*h <= 33177600);
-    let rgba = Bytes.New((w * h * 4) as int32);
+    const rgba = Bytes.New((w * h * 4) as int32);
     var lit: int64 = 0;
     var blue: int64 = 0;
     var y: int64 = 0;
     while (y < h) {
         var x: int64 = 0;
         while (x < w) {
-            let k = (54 + ((h - 1 - y) * w + x) * 4) as int32;
-            let dst = ((y * w + x) * 4) as int32;
+            const k = (54 + ((h - 1 - y) * w + x) * 4) as int32;
+            const dst = ((y * w + x) * 4) as int32;
             rgba[dst] = bytesIn[k + 2];
             rgba[dst + 1] = bytesIn[k + 1];
             rgba[dst + 2] = bytesIn[k];
@@ -112,11 +112,11 @@ pub fn CheckCapture(name: string, w: int64, h: int64) -> int64 {
         }
         y += 1;
     }
-    let hash = checksum.crc32(rgba);
+    const hash = checksum.crc32(rgba);
     Assert(lit > w * h / 2);
     if (name == "fan") { Assert(blue > 20); }
-    let stride = w * 4;
-    let encoded = png.encode_rgba8(rgba, 0, w as int32, h as int32, stride as int32, 140000000);
+    const stride = w * 4;
+    const encoded = png.encode_rgba8(rgba, 0, w as int32, h as int32, stride as int32, 140000000);
     Assert(encoded.ok);
     fs.write_byte_buf("examples/HandWindow/build/" + name + ".png", encoded.data);
     Logger.Info("gpu {name}={hash} nonblack={lit} blue={blue}");

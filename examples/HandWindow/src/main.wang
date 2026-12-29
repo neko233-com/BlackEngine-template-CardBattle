@@ -43,7 +43,7 @@ fn Pointer(v: gui.Ui, s: hand.State, costs: List<int64>, fit: Screen, code: int6
     if (code == 513) { kind = "down"; }
     if (code == 512) { kind = "move"; }
     if (code == 514) { kind = "up"; }
-    let next = hand.Step(s, costs, kind, 0, x, y);
+    const next = hand.Step(s, costs, kind, 0, x, y);
     if (s.held < 0 && next.held >= 0 && !gui.capture_pointer(v)) {
         return hand.Step(next, costs, "cancel", 0, x, y);
     }
@@ -54,9 +54,9 @@ fn Pointer(v: gui.Ui, s: hand.State, costs: List<int64>, fit: Screen, code: int6
 // The GUI's ordinary regions use one linear sample. Sample across mip levels
 // here so shrinking the painted filigree does not sparkle during a drag.
 fn Prepare(art: Paint, t: gui.Texture) {
-    let gen = gui.gl_proc("glGenerateMipmapEXT");
+    const gen = gui.gl_proc("glGenerateMipmapEXT");
     Assert(!Ptr.IsNull(gen) && t.image.id != 0);
-    let set = gui.gl_proc("glTexParameteri");
+    const set = gui.gl_proc("glTexParameteri");
     Ptr.CallVoid(art.push, 0x40000);
     Ptr.CallVoid(art.bind, 3553, t.image.id);
     Ptr.CallVoid(set, 3553, 10241, 9987);
@@ -79,17 +79,17 @@ fn Corner(art: Paint, x: float64, y: float64, u: float64, v: float64) {
 
 fn Sprite(art: Paint, t: gui.Texture, r: Screen, u: int64, a: int64, sw: int64, sh: int64,
           cx: int64, cy: int64, hw: int64, hh: int64, slope: int64) {
-    let k = (r.w as float64) / 360.0;
-    let x = (r.x as float64) + k * (cx as float64);
-    let y = (r.y as float64) + k * (cy as float64);
-    let w = k * (hw as float64);
-    let h = k * (hh as float64);
-    let dx = h * (slope as float64) / 1000.0;
-    let dy = w * (slope as float64) / 1000.0;
-    let left = (u as float64) / (t.width as float64);
-    let top = (a as float64) / (t.height as float64);
-    let right = ((u + sw) as float64) / (t.width as float64);
-    let bottom = ((a + sh) as float64) / (t.height as float64);
+    const k = (r.w as float64) / 360.0;
+    const x = (r.x as float64) + k * (cx as float64);
+    const y = (r.y as float64) + k * (cy as float64);
+    const w = k * (hw as float64);
+    const h = k * (hh as float64);
+    const dx = h * (slope as float64) / 1000.0;
+    const dy = w * (slope as float64) / 1000.0;
+    const left = (u as float64) / (t.width as float64);
+    const top = (a as float64) / (t.height as float64);
+    const right = ((u + sw) as float64) / (t.width as float64);
+    const bottom = ((a + sh) as float64) / (t.height as float64);
     Ptr.CallVoid(art.bind, 3553, t.image.id);
     Ptr.CallVoid(art.begin, 7);
     Corner(art, x - w + dx, y - h - dy, left, top);
@@ -101,14 +101,14 @@ fn Sprite(art: Paint, t: gui.Texture, r: Screen, u: int64, a: int64, sw: int64, 
 
 fn Card(v: gui.Ui, art: Paint, r: Screen, id: int64, p: hand.Pose, hw: int64, hh: int64, ms: int64) {
     Sprite(art, art.lights, r, 0, 0, 128, 176, p.x, p.y + 4, hw * 13 / 10, hh * 13 / 10, p.tilt);
-    let col = id % 2;
-    let row = id % 4 / 2;
+    const col = id % 2;
+    const row = id % 4 / 2;
     if (id < 4) {
         Sprite(art, art.dawn, r, col * 512 + 1, row * 768 + 5, 510, 760, p.x, p.y, hw, hh, p.tilt);
     } else {
         Sprite(art, art.dusk, r, col * 529 + 5, row * 743 + 1, 519, 740, p.x, p.y, hw, hh, p.tilt);
     }
-    let k = (r.w as float64) / 360.0;
+    const k = (r.w as float64) / 360.0;
     fx.Draw(v, art.effects, id, ms, (r.x as float64) + k * (p.x as float64), (r.y as float64) + k * (p.y as float64),
         2.0 * k * (hw as float64), 2.0 * k * (hh as float64), (p.tilt as float64) / 1000.0);
 }
@@ -121,8 +121,8 @@ fn Clamp(x: int64, lo: int64, hi: int64) -> int64 {
 
 // Ease only the presentation. Picking and energy use the new state immediately.
 fn Settle(from: hand.Pose, to: hand.Pose, elapsed: int64) -> hand.Pose {
-    let t = Clamp(260 - elapsed, 0, 260);
-    let weight = t * t * (780 - 2 * t);
+    const t = Clamp(260 - elapsed, 0, 260);
+    const weight = t * t * (780 - 2 * t);
     return new hand.Pose {
         x: to.x + (from.x - to.x) * weight / 17576000,
         y: to.y + (from.y - to.y) * weight / 17576000,
@@ -146,20 +146,20 @@ fn Submit(v: gui.Ui, art: Paint, r: Screen, costs: List<int64>, s: hand.State, m
     Sprite(art, art.rule, r, 0, 0, 768, 64, 97, 224, 78, 6, 0);
     Sprite(art, art.rule, r, 0, 0, 768, 64, 263, 224, -78, 6, 0);
     Sprite(art, art.ui, r, 1110, 452, 338, 514, 180, 224, 6, 9, 0);
-    let elapsed = ms - art.landed;
-    let lane = hand.Target(s.x, s.y);
-    let preview = hand.Preview(s, costs, s.x, s.y);
+    const elapsed = ms - art.landed;
+    const lane = hand.Target(s.x, s.y);
+    const preview = hand.Preview(s, costs, s.x, s.y);
     var i: int64 = 0;
     while (i < 3) {
-        let pos = hand.Slot(i);
+        const pos = hand.Slot(i);
         Card(v, art, r, i, new hand.Pose { x: pos.x, y: 142, tilt: 0 }, 48, 68, ms);
         Sprite(art, art.ui, r, 65, 460, 359, 506, pos.x, pos.y, 51, 69, 0);
-        let played = hand.Lane(s, i);
+        const played = hand.Lane(s, i);
         if (played >= 0 && elapsed < 260 && art.previous.held == played) {
-            let start = new hand.Pose { x: art.previous.x, y: art.previous.y, tilt: 0 };
-            let mark = Settle(start, pos, elapsed);
-            let extra = 4 + elapsed * (100 - elapsed) / 650;
-            let lift = Clamp(extra, 0, 8);
+            const start = new hand.Pose { x: art.previous.x, y: art.previous.y, tilt: 0 };
+            const mark = Settle(start, pos, elapsed);
+            const extra = 4 + elapsed * (100 - elapsed) / 650;
+            const lift = Clamp(extra, 0, 8);
             Card(v, art, r, played + 3, mark, 46 + lift, 65 + lift * 14 / 10, ms);
         } else if (played >= 0) { Card(v, art, r, played + 3, pos, 46, 65, ms); }
         else { Sprite(art, art.ui, r, 514, 463, 490, 492, pos.x, pos.y, 19, 19, 0); }
@@ -168,7 +168,7 @@ fn Submit(v: gui.Ui, art: Paint, r: Screen, costs: List<int64>, s: hand.State, m
             if (preview == "play") { u = 128; }
             Sprite(art, art.lights, r, u, 0, 128, 176, pos.x, pos.y, 65, 88, 0);
         }
-        let gemX = 146 + i * 34;
+        const gemX = 146 + i * 34;
         if (i < s.energy) {
             Sprite(art, art.ui, r, 1110, 452, 338, 514, gemX, 410, 14, 21, 0);
         } else { Sprite(art, art.ui, r, 514, 463, 490, 492, gemX, 410, 8, 8, 0); }
@@ -185,7 +185,7 @@ fn Submit(v: gui.Ui, art: Paint, r: Screen, costs: List<int64>, s: hand.State, m
     }
     if (s.focus >= 0) { Card(v, art, r, s.focus + 3, hand.Raised(s), 56, 78, ms); }
     if (s.held >= 0) {
-        let drag = new hand.Pose { x: Clamp(s.x, 52, 308), y: Clamp(s.y, 72, 565), tilt: 0 };
+        const drag = new hand.Pose { x: Clamp(s.x, 52, 308), y: Clamp(s.y, 72, 565), tilt: 0 };
         Card(v, art, r, s.held + 3, drag, 50, 70, ms);
     }
     if (inspect >= 0) {
@@ -196,16 +196,16 @@ fn Submit(v: gui.Ui, art: Paint, r: Screen, costs: List<int64>, s: hand.State, m
 }
 
 fn Capture(v: gui.Ui, art: Paint, costs: List<int64>, mode: string) {
-    let root = "examples/HandWindow/build/";
+    const root = "examples/HandWindow/build/";
     var s = hand.Deal(costs, 3);
     if (mode == "--gallery") {
-        let seq = uhd.NewPreview(720, 1280);
-        let r = Fit(720, 1280);
+        const seq = uhd.NewPreview(720, 1280);
+        const r = Fit(720, 1280);
         var i: int64 = 0;
         while (i < 192) {
             gui.poll(v);
             Assert(!v.close);
-            let fbo = uhd.Begin(v, 720, 1280);
+            const fbo = uhd.Begin(v, 720, 1280);
             Submit(v, art, r, costs, s, i * 65, i / 24);
             uhd.EndPreview(v, fbo, seq, root + "gallery-{i}.png");
             i += 1;
@@ -214,16 +214,16 @@ fn Capture(v: gui.Ui, art: Paint, costs: List<int64>, mode: string) {
         return;
     }
     if (mode == "--motion") {
-        let seq = uhd.NewPreview(720, 1280);
-        let r = Fit(720, 1280);
+        const seq = uhd.NewPreview(720, 1280);
+        const r = Fit(720, 1280);
         var i: int64 = 0;
         while (i < 72) {
             gui.poll(v);
             Assert(!v.close);
             if (i == 16) { s = hand.Step(s, costs, "down", 0, 180, 520); }
             if (i >= 17 && i <= 40) {
-                let t = i - 16;
-                let y = 520 - 214 * t * t * (72 - t * 2) / 13824;
+                const t = i - 16;
+                const y = 520 - 214 * t * t * (72 - t * 2) / 13824;
                 s = hand.Step(s, costs, "move", 0, 180 + t * (24 - t) / 6, y);
             }
             if (i == 48) {
@@ -231,7 +231,7 @@ fn Capture(v: gui.Ui, art: Paint, costs: List<int64>, mode: string) {
                 s = hand.Step(s, costs, "up", 0, 180, 306);
                 Assert(s.middle == 2 && s.energy == 1);
             }
-            let fbo = uhd.Begin(v, 720, 1280);
+            const fbo = uhd.Begin(v, 720, 1280);
             Submit(v, art, r, costs, s, i * 50, -1);
             uhd.EndPreview(v, fbo, seq, root + "motion-{i}.png");
             i += 1;
@@ -241,8 +241,8 @@ fn Capture(v: gui.Ui, art: Paint, costs: List<int64>, mode: string) {
     }
     var w: int64 = 720;
     if (mode == "--4k") { w = 2160; }
-    let h = w * 16 / 9;
-    let t = uhd.Begin(v, w, h);
+    const h = w * 16 / 9;
+    const t = uhd.Begin(v, w, h);
     Submit(v, art, Fit(w, h), costs, s, 650, -1);
     uhd.End(v, t, root + "table-{w}.png");
 }
@@ -260,17 +260,17 @@ fn Close(v: gui.Ui, paint: Paint) {
 }
 
 fn main() {
-    let args = Os.Args();
+    const args = Os.Args();
     var mode = "";
     if (args.Len() == 1) { mode = args.Get(0); }
-    let capture = mode == "--hd" || mode == "--4k" || mode == "--motion" || mode == "--gallery";
+    const capture = mode == "--hd" || mode == "--4k" || mode == "--motion" || mode == "--gallery";
     if (args.Len() > 0 && mode != "--smoke" && mode != "--once" && mode != "--play4k" && mode != "--smoke4k" && !capture) { Logger.Info("Usage: starfall-hand-window [--play4k|--smoke|--smoke4k|--once|--hd|--4k|--motion|--gallery]"); os.exit(1); }
-    let costs = assets.LoadDeal();
+    const costs = assets.LoadDeal();
     assets.CreateLights();
     var s = hand.Deal(costs, 3);
-    let v = gui.window("Starfall   /   Drag to play     1-8 Inspect     R Reset", 720, 1280);
-    let root = "examples/HandWindow/art/";
-    let paint = new Paint {
+    const v = gui.window("Starfall   /   Drag to play     1-8 Inspect     R Reset", 720, 1280);
+    const root = "examples/HandWindow/art/";
+    const paint = new Paint {
         previous: hand.Deal(costs, 3), landed: -1000,
         push: gui.gl_proc("glPushAttrib"), mode: gui.gl_proc("glTexEnvi"), pop: gui.gl_proc("glPopAttrib"),
         bind: gui.gl_proc("glBindTexture"), begin: gui.gl_proc("glBegin"), end: gui.gl_proc("glEnd"),
@@ -294,13 +294,13 @@ fn main() {
         Close(v, paint);
         return;
     }
-    let smoke = mode == "--smoke" || mode == "--smoke4k";
-    let once = mode == "--once";
+    const smoke = mode == "--smoke" || mode == "--smoke4k";
+    const once = mode == "--once";
     var width: int64 = 720;
     if (mode == "--play4k" || mode == "--smoke4k") { width = 2160; }
-    let target = Fit(width, width * 16 / 9);
-    let live = uhd.NewLive(v, target.w, target.h);
-    let start = Time.NowMs();
+    const target = Fit(width, width * 16 / 9);
+    const live = uhd.NewLive(v, target.w, target.h);
+    const start = Time.NowMs();
     var inspect: int64 = -1;
     var tick: int64 = 0;
     var done = false;
@@ -309,7 +309,7 @@ fn main() {
     while (!v.close && !done) {
         gui.poll(v);
         if (v.close || v.key == 27) { break; }
-        let r = Fit(v.width, v.height);
+        const r = Fit(v.width, v.height);
         if (r.w == 0) { Time.SleepMs(16); continue; }
         if (smoke) {
             var code: int64 = 0;
@@ -342,7 +342,7 @@ fn main() {
             if (s.held >= 0 && code != 514 && !gui.has_capture(v)) { code = 516; }
             else if (v.host.hover && s.held < 0 && code != 513) { code = 512; x = v.host.hover_x; y = v.host.hover_y; }
             if (code == 513 || code == 512 || code == 514 || code == 516) {
-                let drop = !once && s.held >= 0 && code == 514;
+                const drop = !once && s.held >= 0 && code == 514;
                 if (drop) { paint.Land(s, Time.NowMs() - start); }
                 s = Pointer(v, s, costs, r, code, x, y);
                 if (s.held >= 0 || (drop && s.status != "play")) { paint.landed = -1000; }
@@ -366,15 +366,15 @@ fn main() {
         Time.SleepMs(8);
     }
     uhd.ReleaseLive(v, live);
-    let renderer = v.host.renderer;
+    const renderer = v.host.renderer;
     if (s.held >= 0) { gui.release_pointer(v); }
     Close(v, paint);
     if (smoke) {
         Assert(done && s.middle == 2 && s.energy == 1 && s.held < 0);
-        let a = assets.CheckCapture("fan", w, h);
-        let b = assets.CheckCapture("cancel", w, h);
-        let c = assets.CheckCapture("drag", w, h);
-        let d = assets.CheckCapture("play", w, h);
+        const a = assets.CheckCapture("fan", w, h);
+        const b = assets.CheckCapture("cancel", w, h);
+        const c = assets.CheckCapture("drag", w, h);
+        const d = assets.CheckCapture("play", w, h);
         Assert(a == b && a != c && c != d && a != d);
         Logger.Info("smoke ok {renderer} target={target.w}x{target.h} window={w}x{h} energy={s.energy} middle={s.middle}");
     }

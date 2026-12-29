@@ -17,8 +17,8 @@ pub class View {
 }
 
 pub fn Bake(sc: scene.Scene, scale: int64, atlas: png.Decoded) -> View {
-    let sky = frame.ImageNew(360 * scale, 640 * scale);
-    let stage = scene.DefaultScene();
+    const sky = frame.ImageNew(360 * scale, 640 * scale);
+    const stage = scene.DefaultScene();
     stage.cards = List.New();
     stage.eye = wm.V3(0.0, 8.0, 6.0);
     stage.target = wm.V3(0.0, 8.0, 0.0);
@@ -33,12 +33,12 @@ pub fn Bake(sc: scene.Scene, scale: int64, atlas: png.Decoded) -> View {
     var names: List<string> = List.New();
     var i: int32 = 0;
     while (i < sc.cards.Len()) {
-        let c = sc.cards.Get(i);
+        const c = sc.cards.Get(i);
         if (c.owner == 2) {
             costs.Push(c.cost);
             names.Push(c.name);
         }
-        let face = frame.ImageNew(100 * scale, 140 * scale);
+        const face = frame.ImageNew(100 * scale, 140 * scale);
         if (atlas.ok) {
             art.Paint(face, c, atlas, scale);
             Label(face, c.name, 42 * scale, 116 * scale, 2 * scale, frame.PackRgb(255, 238, 189));
@@ -67,8 +67,8 @@ fn NightSky(sky: frame.Image) {
     while (y < sky.h) {
         var x: int64 = 0;
         while (x < sky.w) {
-            let c = frame.GetPixel(sky, x, y);
-            let b = frame.Blue(c);
+            const c = frame.GetPixel(sky, x, y);
+            const b = frame.Blue(c);
             var star = b - 146;
             if (star < 0) { star = 0; }
             frame.Plot(sky, x, y, b / 9 + star, 5 + b / 3 + star, 13 + b / 2 + star);
@@ -124,8 +124,8 @@ fn Glyph(c: string) -> int64 {
 }
 
 fn Label(img: frame.Image, text: string, cx: int64, cy: int64, size: int64, col: int64) {
-    let cell = (size * 2 + 1) / 3;
-    let advance = cell * 6;
+    const cell = (size * 2 + 1) / 3;
+    const advance = cell * 6;
     var x = cx - ((text.Len() as int64) * advance - cell) / 2;
     var i: int32 = 0;
     while (i < text.Len()) {
@@ -151,7 +151,7 @@ fn Label(img: frame.Image, text: string, cx: int64, cy: int64, size: int64, col:
 }
 
 fn Plate(face: frame.Image, c: scene.Card, scale: int64) {
-    let gold = frame.PackRgb(249, 207, 127);
+    const gold = frame.PackRgb(249, 207, 127);
     frame.FillRect(face, 6 * scale, 90 * scale, 88 * scale, 21 * scale, 24, 19, 46);
     Line(face, 6 * scale, 90 * scale, 93 * scale, 90 * scale, gold);
     Line(face, 6 * scale, 110 * scale, 93 * scale, 110 * scale, gold);
@@ -161,19 +161,19 @@ fn Plate(face: frame.Image, c: scene.Card, scale: int64) {
 }
 
 fn Card(img: frame.Image, face: frame.Image, center: hand.Pose, w: int64, h: int64, rim: int64) {
-    let scale = img.w / 360;
-    let hw = w * scale;
-    let hh = h * scale;
-    let p = new hand.Pose { x: center.x * scale, y: center.y * scale, tilt: center.tilt };
+    const scale = img.w / 360;
+    const hw = w * scale;
+    const hh = h * scale;
+    const p = new hand.Pose { x: center.x * scale, y: center.y * scale, tilt: center.tilt };
     var y = p.y - hh - 18 * scale;
     while (y <= p.y + hh + 18 * scale) {
         var x = p.x - hw - 19 * scale;
         while (x <= p.x + hw + 19 * scale) {
-            let u = hand.LocalX(p, x, y);
-            let v = hand.LocalY(p, x, y);
+            const u = hand.LocalX(p, x, y);
+            const v = hand.LocalY(p, x, y);
             if (hand.InsideScaled(u, v, hw, hh, scale)) {
-                let sx = (u + hw) * face.w / (hw * 2);
-                let sy = (v + hh) * face.h / (hh * 2);
+                const sx = (u + hw) * face.w / (hw * 2);
+                const sy = (v + hh) * face.h / (hh * 2);
                 Pixel(img, x, y, frame.GetPixel(face, sx, sy));
             } else if (hand.InsideScaled(u, v, hw + scale, hh + scale, scale)) {
                 Pixel(img, x, y, rim);
@@ -187,14 +187,14 @@ fn Card(img: frame.Image, face: frame.Image, center: hand.Pose, w: int64, h: int
 }
 
 fn Socket(img: frame.Image, center: hand.Pose, col: int64, lit: bool) {
-    let m = img.w / 360;
-    let p = new hand.Pose { x: center.x * m, y: center.y * m, tilt: 0 };
+    const m = img.w / 360;
+    const p = new hand.Pose { x: center.x * m, y: center.y * m, tilt: 0 };
     var y = -70 * m;
     while (y < 70 * m) {
         var x = -52 * m;
         while (x < 52 * m) {
             if (hand.InsideScaled(x, y, 48 * m, 66 * m, m)) {
-                let d = x * x + y * y;
+                const d = x * x + y * y;
                 var ink = frame.LerpRgb(col, 0, 0.74 + (d as float64) / ((m * m) as float64) / 44000.0);
                 if (lit) { ink = frame.LerpRgb(col, 0, 0.54); }
                 if (d >= 361 * m * m && d < 383 * m * m) { ink = frame.LerpRgb(col, 0, 0.4); }
@@ -230,34 +230,34 @@ pub fn Draw(img: frame.Image, view: View, s: hand.State) {
         }
         y += 1;
     }
-    let gold = frame.PackRgb(249, 215, 147);
-    let mint = frame.PackRgb(88, 250, 220);
-    let rose = frame.PackRgb(255, 102, 132);
-    let white = frame.PackRgb(248, 246, 255);
-    let dim = frame.PackRgb(92, 133, 172);
-    let m = img.w / 360;
+    const gold = frame.PackRgb(249, 215, 147);
+    const mint = frame.PackRgb(88, 250, 220);
+    const rose = frame.PackRgb(255, 102, 132);
+    const white = frame.PackRgb(248, 246, 255);
+    const dim = frame.PackRgb(92, 133, 172);
+    const m = img.w / 360;
     Label(img, "STARFALL", 180 * m, 30 * m, 4 * m, white);
     Gem(img, 97 * m, 30 * m, 6 * m, gold);
     Gem(img, 263 * m, 30 * m, 6 * m, gold);
     Line(img, 20 * m, 30 * m, 82 * m, 30 * m, dim);
     Line(img, 278 * m, 30 * m, 340 * m, 30 * m, dim);
-    let target = hand.Target(s.x, s.y);
-    let preview = hand.Preview(s, view.costs, s.x, s.y);
+    const target = hand.Target(s.x, s.y);
+    const preview = hand.Preview(s, view.costs, s.x, s.y);
     var lane: int64 = 0;
     while (lane < 3) {
-        let p = hand.Slot(lane);
-        let foe = new hand.Pose { x: p.x, y: 128, tilt: 0 };
+        const p = hand.Slot(lane);
+        const foe = new hand.Pose { x: p.x, y: 128, tilt: 0 };
         Card(img, view.faces.Get(lane as int32), foe, 42, 59, gold);
         Line(img, (p.x - 47) * m, 214 * m, (p.x + 47) * m, 214 * m, dim);
         Gem(img, p.x * m, 214 * m, 7 * m, gold);
-        let lit = target == lane && s.held >= 0;
+        const lit = target == lane && s.held >= 0;
         var col = dim;
         if (lit) {
             col = mint;
             if (preview != "play") { col = rose; }
         }
         Socket(img, p, col, lit);
-        let id = hand.Lane(s, lane);
+        const id = hand.Lane(s, lane);
         if (id >= 0) { Card(img, view.faces.Get((id + 3) as int32), p, 42, 59, mint); }
         lane += 1;
     }
@@ -304,7 +304,7 @@ pub fn Draw(img: frame.Image, view: View, s: hand.State) {
         if (px > 308) { px = 308; }
         if (py < 72) { py = 72; }
         if (py > 565) { py = 565; }
-        let drag = new hand.Pose { x: px, y: py, tilt: 0 };
+        const drag = new hand.Pose { x: px, y: py, tilt: 0 };
         Card(img, view.faces.Get((s.held + 3) as int32), drag, 50, 70, ink);
     }
 }

@@ -32,7 +32,7 @@ fn Fail(msg: string) {
 }
 
 fn Gl(name: string) -> ptr {
-    let p = gui.gl_proc(name);
+    const p = gui.gl_proc(name);
     if (Ptr.IsNull(p)) { Fail("missing OpenGL function " + name); }
     return p;
 }
@@ -89,12 +89,12 @@ fn PushState() {
 }
 
 fn AttachTexture(t: Target) {
-    let slot = Ptr.Add(t.names, 16);
+    const slot = Ptr.Add(t.names, 16);
     Ptr.CallVoid(Gl("glGenTextures"), 1, slot);
-    let id = Ptr.LoadI32(slot);
+    const id = Ptr.LoadI32(slot);
     if (id == 0) { Restore(t); Fail("failed to allocate live texture"); }
     Ptr.CallVoid(Gl("glBindTexture"), 3553, id);
-    let param = Gl("glTexParameteri");
+    const param = Gl("glTexParameteri");
     Ptr.CallVoid(param, 3553, 10241, 9729); // LINEAR until the first reduction
     Ptr.CallVoid(param, 3553, 10240, 9729); // LINEAR
     Ptr.CallVoid(param, 3553, 10242, 33071);
@@ -107,16 +107,16 @@ fn AttachTexture(t: Target) {
 fn Create(v: gui.Ui, w: int64, h: int64, sampled: bool) -> Target {
     CheckSize(w, h);
     if (v.close || !gui.activate(v) || v.host.vertices != 0) { Fail("expected an idle live window"); }
-    let names = Ptr.Alloc(20);
+    const names = Ptr.Alloc(20);
     if (Ptr.IsNull(names)) { Fail("cannot allocate framebuffer handles"); }
-    let maxSize = Integer(0x84e8, names);
-    let maxW = Integer(0x0d3a, names);
-    let maxH = Ptr.LoadI32(Ptr.Add(names, 4));
+    const maxSize = Integer(0x84e8, names);
+    const maxW = Integer(0x0d3a, names);
+    const maxH = Ptr.LoadI32(Ptr.Add(names, 4));
     if (w > maxSize || h > maxSize || w > maxW || h > maxH) {
         Ptr.Free(names);
         Fail("target exceeds GPU renderbuffer or viewport limits");
     }
-    let t = new Target { owner: v.host.rc, width: w, height: h,
+    const t = new Target { owner: v.host.rc, width: w, height: h,
         previousFbo: Integer(0x8ca6, names), previousRbo: Integer(0x8ca7, names),
         previousPack: Integer(0x88ed, names), names: names, sampled: sampled };
     Ptr.StoreI64(names, 0);
@@ -136,8 +136,8 @@ fn Create(v: gui.Ui, w: int64, h: int64, sampled: bool) -> Target {
     Attach(Ptr.LoadI32(Ptr.Add(names, 8)), 0x8d00, 0x81a6, w, h); // DEPTH_ATTACHMENT, DEPTH_COMPONENT24
     Ptr.CallVoid(Gl("glDrawBuffer"), 0x8ce0);
     Ptr.CallVoid(Gl("glReadBuffer"), 0x8ce0);
-    let status = Ptr.CallI32(Gl("glCheckFramebufferStatusEXT"), 0x8d40);
-    let error = Ptr.CallI32(Gl("glGetError"));
+    const status = Ptr.CallI32(Gl("glCheckFramebufferStatusEXT"), 0x8d40);
+    const error = Ptr.CallI32(Gl("glGetError"));
     if (status != 0x8cd5 || error != 0) {
         Restore(t);
         Fail("framebuffer status={status} glError={error}");
@@ -146,9 +146,9 @@ fn Create(v: gui.Ui, w: int64, h: int64, sampled: bool) -> Target {
 }
 
 fn Projection(t: Target) -> ptr {
-    let w = t.width;
-    let h = t.height;
-    let m = Ptr.Alloc(128);
+    const w = t.width;
+    const h = t.height;
+    const m = Ptr.Alloc(128);
     if (Ptr.IsNull(m)) { Restore(t); Fail("matrix allocation failed"); }
     Ptr.StoreF64(m, 2.0 / (w as float64));
     Ptr.StoreF64(Ptr.Add(m, 40), -2.0 / (h as float64));
@@ -169,8 +169,8 @@ fn Start(v: gui.Ui, t: Target, m: ptr) {
 }
 
 pub fn Begin(v: gui.Ui, w: int64, h: int64) -> Target {
-    let t = Create(v, w, h, false);
-    let m = Projection(t);
+    const t = Create(v, w, h, false);
+    const m = Projection(t);
     Start(v, t, m);
     Ptr.Free(m);
     return t;
@@ -190,8 +190,8 @@ pub class Live {
 
 pub fn NewLive(v: gui.Ui, w: int64, h: int64) -> Live {
     if (!gui.activate(v)) { Fail("no active context"); }
-    let t = Create(v, w, h, true);
-    let m = Projection(t);
+    const t = Create(v, w, h, true);
+    const m = Projection(t);
     PopState(t);
     return new Live { target: t, matrix: m, bind: Gl("glBindFramebufferEXT"), mipmaps: Gl("glGenerateMipmapEXT"), active: false };
 }
@@ -204,7 +204,7 @@ fn CheckLive(v: gui.Ui, live: Live, drawing: bool) {
 pub fn BeginLive(v: gui.Ui, live: Live) {
     CheckLive(v, live, false);
     if (v.host.vertices != 0 || v.host.region_id != 0) { Fail("expected an idle GUI"); }
-    let t = live.target;
+    const t = live.target;
     if (Integer(0x8ca6, Ptr.Add(t.names, 12)) != t.previousFbo) {
         Fail("live frame must start on the original framebuffer");
     }
@@ -218,7 +218,7 @@ pub fn BeginLive(v: gui.Ui, live: Live) {
 // rectangle, so the destination and pointer hit area use exactly the same pixels.
 pub fn EndLive(v: gui.Ui, live: Live, x: int64, y: int64, w: int64, h: int64) {
     CheckLive(v, live, true);
-    let t = live.target;
+    const t = live.target;
     gui.clip(v, 0, 0, 0, 0);
     if (w <= 0 || h <= 0 || x < 0 || y < 0 || x > v.width - w || y > v.height - h ||
         w * t.height != h * t.width) {
@@ -228,7 +228,7 @@ pub fn EndLive(v: gui.Ui, live: Live, x: int64, y: int64, w: int64, h: int64) {
     // Sample the completed HD attachment on the original window. The GUI's
     // own matrix retains the actual client bounds set by gui.begin.
     Ptr.CallVoid(live.bind, 0x8d40, t.previousFbo);
-    let disable = Gl("glDisable");
+    const disable = Gl("glDisable");
     Ptr.CallVoid(disable, 0x0c11);
     Ptr.CallVoid(disable, 2929);
     Ptr.CallVoid(disable, 3042);
@@ -255,7 +255,7 @@ pub fn EndLive(v: gui.Ui, live: Live, x: int64, y: int64, w: int64, h: int64) {
     Ptr.CallVoid(v.host.end);
     PopState(t);
     live.SetActive(false);
-    let status = Ptr.CallI32(Gl("glGetError"));
+    const status = Ptr.CallI32(Gl("glGetError"));
     if (status != 0) { Fail("live blit glError={status}"); }
 }
 
@@ -271,7 +271,7 @@ class PixelBuffer {
     fn CopyRow(src: ptr, offset: int32, row: int64) {
         var i: int64 = 0;
         while (i < row) {
-            let dst = offset + (i as int32);
+            const dst = offset + (i as int32);
             self.data[dst] = Ptr.LoadU8(Ptr.Add(src, i)) as int32;
             self.data[dst + 1] = Ptr.LoadU8(Ptr.Add(src, i + 1)) as int32;
             self.data[dst + 2] = Ptr.LoadU8(Ptr.Add(src, i + 2)) as int32;
@@ -283,12 +283,12 @@ class PixelBuffer {
 }
 
 fn TopDown(buffer: ptr, width: int64, height: int64) -> bytes {
-    let row = width * 4;
-    let size = row * height;
-    let rgba = new PixelBuffer { data: Bytes.New(size as int32) };
+    const row = width * 4;
+    const size = row * height;
+    const rgba = new PixelBuffer { data: Bytes.New(size as int32) };
     var y: int64 = 0;
     while (y < height) {
-        let src = Ptr.Add(buffer, (height - 1 - y) * row);
+        const src = Ptr.Add(buffer, (height - 1 - y) * row);
         rgba.CopyRow(src, (y * row) as int32, row);
         y += 1;
     }
@@ -299,9 +299,9 @@ fn Readback(v: gui.Ui, t: Target) -> ptr {
     if (Ptr.IsNull(t.names) || t.owner != v.host.rc || !gui.activate(v)) { Fail("invalid capture target"); }
     // Clip flushes pending GUI primitives without swapping or presenting the window.
     gui.clip(v, 0, 0, 0, 0);
-    let w = t.width;
-    let h = t.height;
-    let raw = Ptr.Alloc(w * h * 4);
+    const w = t.width;
+    const h = t.height;
+    const raw = Ptr.Alloc(w * h * 4);
     if (Ptr.IsNull(raw)) { Restore(t); Fail("readback allocation failed"); }
     Ptr.CallVoid(Gl("glBindBuffer"), 0x88eb, 0); // GL_PIXEL_PACK_BUFFER
     Ptr.CallVoid(Gl("glPixelStorei"), 0x0d05, 1);
@@ -309,9 +309,9 @@ fn Readback(v: gui.Ui, t: Target) -> ptr {
     Ptr.CallVoid(Gl("glPixelStorei"), 0x0d03, 0);
     Ptr.CallVoid(Gl("glPixelStorei"), 0x0d04, 0);
     Ptr.CallVoid(Gl("glReadPixels"), 0, 0, w, h, 0x1908, 0x1401, raw);
-    let error = Ptr.CallI32(Gl("glGetError"));
+    const error = Ptr.CallI32(Gl("glGetError"));
     Restore(t);
-    let restored = Ptr.CallI32(Gl("glGetError"));
+    const restored = Ptr.CallI32(Gl("glGetError"));
     if (error != 0 || restored != 0) {
         Ptr.Free(raw);
         Fail("readback glError={error} restoreError={restored}");
@@ -320,13 +320,13 @@ fn Readback(v: gui.Ui, t: Target) -> ptr {
 }
 
 pub fn End(v: gui.Ui, t: Target, path: string) {
-    let w = t.width;
-    let h = t.height;
-    let raw = Readback(v, t);
-    let rgba = TopDown(raw, w, h);
+    const w = t.width;
+    const h = t.height;
+    const raw = Readback(v, t);
+    const rgba = TopDown(raw, w, h);
     Ptr.Free(raw);
-    let stride = w * 4;
-    let encoded = png.encode_rgba8(rgba, 0, w as int32, h as int32, stride as int32, 134217728);
+    const stride = w * 4;
+    const encoded = png.encode_rgba8(rgba, 0, w as int32, h as int32, stride as int32, 134217728);
     if (!encoded.ok) { Fail("PNG " + encoded.code); }
     fs.write_byte_buf(path, encoded.data);
     Logger.Info("capture {w}x{h} bytes={encoded.data.Len()} path={path}");
@@ -350,11 +350,11 @@ fn WriteCrc(buf: bytes, i: int32, n: int32, crc: checksum.Crc32) {
 
 pub fn NewPreview(w: int64, h: int64) -> Preview {
     CheckSize(w, h);
-    let scan = w * 4 + 1;
-    let length = 63 + h * (5 + scan);
-    let size = length as int32;
-    let buf = Bytes.New(size);
-    let crc = checksum.new_crc32();
+    const scan = w * 4 + 1;
+    const length = 63 + h * (5 + scan);
+    const size = length as int32;
+    const buf = Bytes.New(size);
+    const crc = checksum.new_crc32();
     binary.write_be(buf, 0, 4, 0x89504e47);
     binary.write_be(buf, 4, 4, 0x0d0a1a0a);
     binary.write_be(buf, 8, 4, 13);
@@ -370,7 +370,7 @@ pub fn NewPreview(w: int64, h: int64) -> Preview {
     buf[42] = 1;
     var row: int64 = 0;
     while (row < h) {
-        let at = (43 + row * (scan + 5)) as int32;
+        const at = (43 + row * (scan + 5)) as int32;
         if (row + 1 == h) { buf[at] = 1; }
         binary.write_le(buf, at + 1, 2, scan);
         binary.write_le(buf, at + 3, 2, 65535 - scan);
@@ -383,20 +383,20 @@ pub fn NewPreview(w: int64, h: int64) -> Preview {
 }
 
 pub fn EndPreview(v: gui.Ui, t: Target, preview: Preview, path: string) {
-    let raw = Readback(v, t);
+    const raw = Readback(v, t);
     if (t.width != preview.width || t.height != preview.height) {
         Ptr.Free(raw);
         Fail("preview dimensions changed");
     }
-    let row = t.width * 4;
-    let scan = (row + 1) as int32;
-    let buf = preview.out.data;
-    let size = buf.Len();
+    const row = t.width * 4;
+    const scan = (row + 1) as int32;
+    const buf = preview.out.data;
+    const size = buf.Len();
     preview.adler.reset();
     var y: int64 = 0;
     while (y < t.height) {
-        let src = Ptr.Add(raw, (t.height - 1 - y) * row);
-        let dst = (49 + y * (row + 6)) as int32;
+        const src = Ptr.Add(raw, (t.height - 1 - y) * row);
+        const dst = (49 + y * (row + 6)) as int32;
         preview.out.CopyRow(src, dst, row);
         Assert(preview.adler.write_window(buf, dst - 1, scan));
         y += 1;

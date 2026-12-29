@@ -10,7 +10,7 @@ import os;
 @Version("1")
 
 fn main() {
-    let args = Os.Args();
+    const args = Os.Args();
     if (args.Len() > 0 && args.Get(0) == "--hand") {
         if (!hand.Replay(args)) {
             Logger.Error("hand replay failed. Check hand scene and atlas. Usage: --hand [--classic] [down,1,180,520 move,1,211,323 up,1,180,306]");
@@ -18,12 +18,12 @@ fn main() {
         }
         return;
     }
-    let r = demo.RunDemo(true);
+    const r = demo.RunDemo(true);
     if (!r.ok) {
         Logger.Error("cardbattle-template failed error={r.error}");
         return;
     }
-    let s = showcase.RunShowcase(true, 270, 480);
+    const s = showcase.RunShowcase(true, 270, 480);
     if (!s.ok) {
         Logger.Error("cardbattle-showcase failed error={s.error}");
         return;
