@@ -5,8 +5,27 @@ import "Bits.wang" as bits;
 
 @Version("1")
 
-pub class Image { w: int64; h: int64; rgb: List<int64>; depth: List<float64>; }
-pub class Stats { triangles: int64; drawn: int64; pixels: int64; culled: int64; }
+pub class Image {
+    w: int64; h: int64; rgb: List<int64>; depth: List<float64>;
+
+    fn WriteRgb(base: int64, r: int64, g: int64, b: int64) {
+        self.rgb.Set(base as int32, ClampByte(r));
+        self.rgb.Set((base + 1) as int32, ClampByte(g));
+        self.rgb.Set((base + 2) as int32, ClampByte(b));
+    }
+
+    fn WriteDepth(index: int32, z: float64) { self.depth.Set(index, z); }
+}
+
+pub class Stats {
+    triangles: int64; drawn: int64; pixels: int64; culled: int64;
+
+    fn RecordTriangle(count: int64) {
+        self.triangles += 1;
+        self.pixels += count;
+        if (count > 0) { self.drawn += 1; }
+    }
+}
 
 pub fn StatsNew() -> Stats { return new Stats { triangles: 0, drawn: 0, pixels: 0, culled: 0 }; }
 
@@ -38,10 +57,8 @@ pub fn Clear(img: Image, r: int64, g: int64, b: int64) {
     var i: int64 = 0;
     while (i < total) {
         const base = i * 3;
-        img.rgb.Set(base as int32, ClampByte(r));
-        img.rgb.Set((base + 1) as int32, ClampByte(g));
-        img.rgb.Set((base + 2) as int32, ClampByte(b));
-        img.depth.Set(i as int32, 1.0);
+        img.WriteRgb(base, r, g, b);
+        img.WriteDepth(i as int32, 1.0);
         i += 1;
     }
 }
@@ -49,20 +66,16 @@ pub fn Clear(img: Image, r: int64, g: int64, b: int64) {
 pub fn Plot(img: Image, x: int64, y: int64, r: int64, g: int64, b: int64) {
     if (x < 0 || y < 0 || x >= img.w || y >= img.h) { return; }
     const base = (y * img.w + x) * 3;
-    img.rgb.Set(base as int32, ClampByte(r));
-    img.rgb.Set((base + 1) as int32, ClampByte(g));
-    img.rgb.Set((base + 2) as int32, ClampByte(b));
+    img.WriteRgb(base, r, g, b);
 }
 
 pub fn PlotDepth(img: Image, x: int64, y: int64, z: float64, r: int64, g: int64, b: int64) {
     if (x < 0 || y < 0 || x >= img.w || y >= img.h) { return; }
     const idx = y * img.w + x;
     if (z >= img.depth.Get(idx as int32)) { return; }
-    img.depth.Set(idx as int32, z);
+    img.WriteDepth(idx as int32, z);
     const base = idx * 3;
-    img.rgb.Set(base as int32, ClampByte(r));
-    img.rgb.Set((base + 1) as int32, ClampByte(g));
-    img.rgb.Set((base + 2) as int32, ClampByte(b));
+    img.WriteRgb(base, r, g, b);
 }
 
 pub fn GetPixel(img: Image, x: int64, y: int64) -> int64 {
@@ -152,8 +165,7 @@ pub fn DrawTriangle(
     var xend = maxx as int64 + 1;
     if (xend > img.w) { xend = img.w; }
 
-    stats.triangles += 1;
-    var wrote: bool = false;
+    var covered: int64 = 0;
     var y = ystart;
     while (y < yend) {
         const py = y as float64 + 0.5;
@@ -171,8 +183,7 @@ pub fn DrawTriangle(
                         const w2 = e2 / area;
                         const z = w0 * z0v + w1 * z1v + w2 * z2v;
                         PlotDepth(img, x, y, z, r, g, b);
-                        wrote = true;
-                        stats.pixels += 1;
+                        covered += 1;
                     }
                 }
             }
@@ -180,7 +191,7 @@ pub fn DrawTriangle(
         }
         y += 1;
     }
-    if (wrote) { stats.drawn += 1; }
+    stats.RecordTriangle(covered);
 }
 
 // FNV-1a over RGB; cheap deterministic frame fingerprint.
@@ -248,7 +259,7 @@ pub fn RgbDist(a: int64, b: int64) -> int64 {
 pub fn ClearDepth(img: Image) {
     var i: int64 = 0;
     while (i < img.depth.Len()) {
-        img.depth.Set(i as int32, 1.0);
+        img.WriteDepth(i as int32, 1.0);
         i += 1;
     }
 }

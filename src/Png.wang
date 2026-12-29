@@ -44,53 +44,57 @@ fn Crc32Of(data: List<int64>, table: List<int64>) -> int64 {
     return bits.Xor32Table(table, c, 4294967295);
 }
 
-fn U32Bytes(value: int64, out: List<int64>) {
-    var v = value % 4294967296;
-    if (v < 0) { v = v + 4294967296; }
-    out.Push(v / 16777216);
-    out.Push(v / 65536 % 256);
-    out.Push(v / 256 % 256);
-    out.Push(v % 256);
-}
+class PngWriter {
+    data: List<int64>;
 
-fn Chunk(kind: List<int64>, data: List<int64>, out: List<int64>, table: List<int64>) {
-    U32Bytes(data.Len(), out);
-    var body: List<int64> = List.New();
-    var k: int64 = 0;
-    while (k < 4) { body.Push(kind.Get(k as int32)); k += 1; }
-    var i: int64 = 0;
-    const n = data.Len();
-    while (i < n) { body.Push(data.Get(i as int32)); i += 1; }
-    var j: int64 = 0;
-    const bn = body.Len();
-    while (j < bn) { out.Push(body.Get(j as int32)); j += 1; }
-    U32Bytes(Crc32Of(body, table), out);
+    fn U32Bytes(value: int64) {
+        var v = value % 4294967296;
+        if (v < 0) { v = v + 4294967296; }
+        self.data.Push(v / 16777216);
+        self.data.Push(v / 65536 % 256);
+        self.data.Push(v / 256 % 256);
+        self.data.Push(v % 256);
+    }
+
+    fn Chunk(kind: List<int64>, data: List<int64>, table: List<int64>) {
+        self.U32Bytes(data.Len());
+        var body: List<int64> = List.New();
+        var k: int64 = 0;
+        while (k < 4) { body.Push(kind.Get(k as int32)); k += 1; }
+        var i: int64 = 0;
+        const n = data.Len();
+        while (i < n) { body.Push(data.Get(i as int32)); i += 1; }
+        var j: int64 = 0;
+        const bn = body.Len();
+        while (j < bn) { self.data.Push(body.Get(j as int32)); j += 1; }
+        self.U32Bytes(Crc32Of(body, table));
+    }
 }
 
 fn ZlibStored(raw: List<int64>) -> List<int64> {
-    var out: List<int64> = List.New();
-    out.Push(120);
-    out.Push(1);
+    const out = new PngWriter { data: List.New() };
+    out.data.Push(120);
+    out.data.Push(1);
     const total = raw.Len();
     if (total == 0) {
-        out.Push(1); out.Push(0); out.Push(0); out.Push(255); out.Push(255);
+        out.data.Push(1); out.data.Push(0); out.data.Push(0); out.data.Push(255); out.data.Push(255);
     }
     var offset: int64 = 0;
     while (offset < total) {
         var len = total - offset;
         if (len > 65535) { len = 65535; }
-        if (offset + len >= total) { out.Push(1); } else { out.Push(0); }
-        out.Push(len % 256);
-        out.Push(len / 256);
+        if (offset + len >= total) { out.data.Push(1); } else { out.data.Push(0); }
+        out.data.Push(len % 256);
+        out.data.Push(len / 256);
         const nlen = 65535 - len;
-        out.Push(nlen % 256);
-        out.Push(nlen / 256);
+        out.data.Push(nlen % 256);
+        out.data.Push(nlen / 256);
         var i: int64 = 0;
-        while (i < len) { out.Push(raw.Get((offset + i) as int32)); i += 1; }
+        while (i < len) { out.data.Push(raw.Get((offset + i) as int32)); i += 1; }
         offset = offset + len;
     }
-    U32Bytes(Adler32(raw), out);
-    return out;
+    out.U32Bytes(Adler32(raw));
+    return out.data;
 }
 
 // rgb: width * height * 3 bytes, row-major, top row first.
@@ -111,30 +115,30 @@ pub fn Encode(width: int64, height: int64, rgb: List<int64>) -> List<int64> {
         y += 1;
     }
 
-    var ihdr: List<int64> = List.New();
-    U32Bytes(width, ihdr);
-    U32Bytes(height, ihdr);
-    ihdr.Push(8); ihdr.Push(2); ihdr.Push(0); ihdr.Push(0); ihdr.Push(0);
+    const ihdr = new PngWriter { data: List.New() };
+    ihdr.U32Bytes(width);
+    ihdr.U32Bytes(height);
+    ihdr.data.Push(8); ihdr.data.Push(2); ihdr.data.Push(0); ihdr.data.Push(0); ihdr.data.Push(0);
 
     var sig: List<int64> = List.New();
     sig.Push(137); sig.Push(80); sig.Push(78); sig.Push(71);
     sig.Push(13); sig.Push(10); sig.Push(26); sig.Push(10);
 
-    var out: List<int64> = List.New();
+    const out = new PngWriter { data: List.New() };
     var s: int64 = 0;
-    while (s < 8) { out.Push(sig.Get(s as int32)); s += 1; }
+    while (s < 8) { out.data.Push(sig.Get(s as int32)); s += 1; }
 
     var t_ihdr: List<int64> = List.New();
     t_ihdr.Push(73); t_ihdr.Push(72); t_ihdr.Push(68); t_ihdr.Push(82);
-    Chunk(t_ihdr, ihdr, out, table);
+    out.Chunk(t_ihdr, ihdr.data, table);
 
     var t_idat: List<int64> = List.New();
     t_idat.Push(73); t_idat.Push(68); t_idat.Push(65); t_idat.Push(84);
-    Chunk(t_idat, ZlibStored(raw), out, table);
+    out.Chunk(t_idat, ZlibStored(raw), table);
 
     var t_iend: List<int64> = List.New();
     t_iend.Push(73); t_iend.Push(69); t_iend.Push(78); t_iend.Push(68);
     var empty: List<int64> = List.New();
-    Chunk(t_iend, empty, out, table);
-    return out;
+    out.Chunk(t_iend, empty, table);
+    return out.data;
 }

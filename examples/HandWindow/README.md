@@ -6,7 +6,7 @@
 
 ## 启动
 
-在 CardBattle 仓库根目录运行。需要同级 BlackEngine 的进程守护与 GUI 依赖验证工具、宿主 Wang 编译器、pwsh 7.7+ 和 OpenGL 兼容上下文。窗口默认运行上限 600 秒，可传 `-Seconds` 调整。首次缺缓存时加 `-Prepare`，它会在受管临时目录解析标签并核对本示例的 `wang.lock`。缓存位于示例的 build 目录。GUI 依赖单独锁定 wang-gui v0.3.3 的 `272c580254fddfc210600609ddd042a1499f6961`。
+在 CardBattle 仓库根目录运行。需要同级 BlackEngine 的进程守护与 GUI 依赖验证工具、宿主 Wang 编译器、pwsh 7.7+ 和 OpenGL 兼容上下文。窗口默认运行上限 600 秒，可传 `-Seconds` 调整。首次缺缓存时加 `-Prepare`，它会在受管临时目录解析标签并核对本示例的 `wang.lock`。缓存位于示例的 build 目录。GUI 依赖单独锁定 wang-gui v0.7.0 的 `946c36be976a566874c49dea9a332193668d8904`。请使用支持 `const`、`var` 和 PascalCase 注解的 Wang。
 
 ```powershell
 pwsh -NoProfile -File ./examples/HandWindow/run.ps1 -Prepare

@@ -25,6 +25,56 @@ pub class Stats {
     laneFxPixels: int64;
     globalFxPixels: int64;
     selectPixels: int64;
+
+    fn Reset(total: int64) {
+        self.pixels = total;
+        self.boardHits = 0;
+        self.laneHits = 0;
+        self.cardHits = 0;
+        self.faceHits = 0;
+        self.backHits = 0;
+        self.edgeHits = 0;
+        self.holoPixels = 0;
+        self.shadowPixels = 0;
+        self.silkPixels = 0;
+        self.silkCurves = 0;
+        self.silkKnots = 0;
+        self.auraPixels = 0;
+        self.laneFxPixels = 0;
+        self.globalFxPixels = 0;
+        self.selectPixels = 0;
+    }
+
+    fn Board(inLane: bool, shadow: bool) {
+        self.boardHits += 1;
+        if (inLane) { self.laneHits += 1; }
+        if (shadow) { self.shadowPixels += 1; }
+    }
+
+    fn Edge() {
+        self.edgeHits += 1;
+        self.cardHits += 1;
+    }
+
+    fn Face(front: bool, holo: bool, aura: bool, selected: bool) {
+        self.cardHits += 1;
+        if (front) { self.faceHits += 1; } else { self.backHits += 1; }
+        if (holo) { self.holoPixels += 1; }
+        if (aura) { self.auraPixels += 1; }
+        if (selected) { self.selectPixels += 1; }
+    }
+
+    fn Silk(curves: int64, knots: int64) {
+        self.silkCurves += curves;
+        self.silkKnots += knots;
+    }
+
+    fn Effects(lane: int64, silk: int64, selection: int64, globalPixels: int64) {
+        self.laneFxPixels = lane;
+        self.silkPixels = silk;
+        self.selectPixels += selection;
+        self.globalFxPixels = globalPixels;
+    }
 }
 
 pub fn StatsNew() -> Stats {
@@ -151,7 +201,7 @@ pub fn MakeCamera(sc: scene.Scene, w: int64, h: int64) -> Camera {
     const right = wm.V3Norm(wm.V3Cross(fwd, wm.V3(0.0, 1.0, 0.0)));
     const up = wm.V3Cross(right, fwd);
     return new Camera {
-        eye: sc.eye, fwd: fwd, right: right, up: up,
+        eye: wm.V3(sc.eye.x, sc.eye.y, sc.eye.z), fwd: fwd, right: right, up: up,
         tanHalf: Math.Tan(wm.Rad(sc.fov * 0.5)), aspect: (w as float64) / (h as float64)
     };
 }
@@ -173,7 +223,18 @@ pub fn ProjectPoint(cam: Camera, w: int64, h: int64, p: wm.Vec3) -> Proj {
     };
 }
 
-fn BuildScreenCard(cam: Camera, w: int64, h: int64, c: scene.Card) -> ScreenCard {
+fn BuildScreenCard(cam: Camera, w: int64, h: int64, sc: scene.Scene, index: int32) -> ScreenCard {
+    const src = sc.cards.Get(index);
+    const selected = sc.hasSelect && sc.selectIdx == (index as int64);
+    const c = new scene.Card {
+        name: src.name, cost: src.cost, power: src.power, x: src.x, y: src.y, z: src.z,
+        yaw: src.yaw, owner: src.owner, rarity: src.rarity, style: src.style,
+        artR: src.artR, artG: src.artG, artB: src.artB, aura: src.aura
+    };
+    if (selected) {
+        c.y += sc.selectLift;
+        c.yaw += sc.selectYaw;
+    }
     const yaw = wm.Rad(c.yaw);
     const cy = Math.Cos(yaw);
     const sy = Math.Sin(yaw);
@@ -204,7 +265,7 @@ fn BuildScreenCard(cam: Camera, w: int64, h: int64, c: scene.Card) -> ScreenCard
         a += 1;
     }
     if (all) {
-        return new ScreenCard { card: c, minx: 0, maxx: w - 1, miny: 0, maxy: h - 1, all: true, sel: false };
+        return new ScreenCard { card: c, minx: 0, maxx: w - 1, miny: 0, maxy: h - 1, all: true, sel: selected };
     }
     var x0 = FloorI(minx) - 2;
     var y0 = FloorI(miny) - 2;
@@ -214,7 +275,7 @@ fn BuildScreenCard(cam: Camera, w: int64, h: int64, c: scene.Card) -> ScreenCard
     if (y0 < 0) { y0 = 0; }
     if (x1 >= w) { x1 = w - 1; }
     if (y1 >= h) { y1 = h - 1; }
-    return new ScreenCard { card: c, minx: x0, maxx: x1, miny: y0, maxy: y1, all: false, sel: false };
+    return new ScreenCard { card: c, minx: x0, maxx: x1, miny: y0, maxy: y1, all: false, sel: selected };
 }
 
 fn MissHit() -> CardHit {
@@ -1596,38 +1657,15 @@ pub fn ShadeFloor(sc: scene.Scene, x: float64, z: float64) -> FloorOut {
 pub fn Render(img: frame.Image, sc: scene.Scene, st: Stats) {
     const w = img.w;
     const h = img.h;
-    st.pixels = w * h;
-    st.boardHits = 0;
-    st.laneHits = 0;
-    st.cardHits = 0;
-    st.faceHits = 0;
-    st.backHits = 0;
-    st.edgeHits = 0;
-    st.holoPixels = 0;
-    st.shadowPixels = 0;
-    st.silkPixels = 0;
-    st.silkCurves = 0;
-    st.silkKnots = 0;
-    st.auraPixels = 0;
-    st.laneFxPixels = 0;
-    st.globalFxPixels = 0;
-    st.selectPixels = 0;
+    st.Reset(w * h);
     const cam = MakeCamera(sc, w, h);
     var screens: List<ScreenCard> = List.New();
     var si: int32 = 0;
     while (si < sc.cards.Len()) {
-        const c0 = sc.cards.Get(si);
-        var useCard: scene.Card = c0;
-        var sel: bool = false;
-        if (sc.hasSelect && sc.selectIdx == (si as int64)) {
-            useCard = new scene.Card { name: c0.name, cost: c0.cost, power: c0.power, x: c0.x, y: c0.y + sc.selectLift, z: c0.z, yaw: c0.yaw + sc.selectYaw, owner: c0.owner, rarity: c0.rarity, style: c0.style, artR: c0.artR, artG: c0.artG, artB: c0.artB, aura: c0.aura };
-            sel = true;
-        }
-        const scr = BuildScreenCard(cam, w, h, useCard);
-        scr.sel = sel;
-        screens.Push(scr);
+        screens.Push(BuildScreenCard(cam, w, h, sc, si));
         si += 1;
     }
+
     const aspect = (w as float64) / (h as float64);
     var y: int64 = 0;
     while (y < h) {
@@ -1652,9 +1690,7 @@ pub fn Render(img: frame.Image, sc: scene.Scene, st: Stats) {
                     const fo = ShadeFloor(sc, fx, fz);
                     if (fo.inBoard) {
                         col = fo.rgb;
-                        st.boardHits += 1;
-                        if (fo.inLane) { st.laneHits += 1; }
-                        if (fo.shadow) { st.shadowPixels += 1; }
+                        st.Board(fo.inLane, fo.shadow);
                     }
                 }
             }
@@ -1682,7 +1718,7 @@ pub fn Render(img: frame.Image, sc: scene.Scene, st: Stats) {
             if (found) {
                 if (bestHit.axis < 2) {
                     col = ShadeEdge(bestCard, bestHit.axis, bestHit.side, bestCard.yaw, rdx, rdy, rdz);
-                    st.edgeHits += 1;
+                    st.Edge();
                 } else {
                     const yaw = wm.Rad(bestCard.yaw);
                     const cy = Math.Cos(yaw);
@@ -1696,45 +1732,47 @@ pub fn Render(img: frame.Image, sc: scene.Scene, st: Stats) {
                     const spec = KeySpec(nx, ny, nz, rdx, rdy, rdz);
                     if (bestHit.faceFront) {
                         col = ShadeFront(bestCard, bestHit.u, bestHit.v, bestCard.yaw, ndl, spec);
-                        st.faceHits += 1;
                     } else {
                         col = ShadeBack(bestCard, bestHit.u, bestHit.v, bestCard.yaw, ndl, spec);
-                        st.backHits += 1;
                     }
-                    if (HoloStrength(bestCard.rarity, bestHit.u, bestHit.v, bestCard.yaw) > 0.2) { st.holoPixels += 1; }
-                    if (AuraHit(bestCard, bestHit.u, bestHit.v)) { st.auraPixels += 1; }
-                    if (bestSel) {
-                        col = SelectRim(bestHit.u, bestHit.v, bestCard.yaw, col);
-                        if (SelectHit(bestCard, bestHit.u, bestHit.v)) { st.selectPixels += 1; }
-                    }
+                    st.Face(bestHit.faceFront,
+                        HoloStrength(bestCard.rarity, bestHit.u, bestHit.v, bestCard.yaw) > 0.2,
+                        AuraHit(bestCard, bestHit.u, bestHit.v),
+                        bestSel && SelectHit(bestCard, bestHit.u, bestHit.v));
+                    if (bestSel) { col = SelectRim(bestHit.u, bestHit.v, bestCard.yaw, col); }
                 }
-                st.cardHits += 1;
             }
+
             frame.Plot(img, x, y, frame.Red(col), frame.Green(col), frame.Blue(col));
             x += 1;
         }
         y += 1;
     }
+    var lanePixels: int64 = 0;
+    var silkPixels: int64 = 0;
+    var selectionPixels: int64 = 0;
+    var globalPixels: int64 = 0;
     if (sc.laneFx.Len() > 0) {
         const before = frame.CopyRgb(img);
         RenderLaneFx(img, sc, cam, w, h, st);
-        st.laneFxPixels = DiffRgb(img, before);
+        lanePixels = DiffRgb(img, before);
     }
     if (sc.silks.Len() > 0) {
         const before = frame.CopyRgb(img);
         RenderSilk(img, sc, cam, w, h, st);
-        st.silkPixels = DiffRgb(img, before);
+        silkPixels = DiffRgb(img, before);
     }
     if (sc.hasSelect) {
         const before = frame.CopyRgb(img);
         RenderSelectRing(img, sc, cam, w, h);
-        st.selectPixels += DiffRgb(img, before);
+        selectionPixels = DiffRgb(img, before);
     }
     if (sc.globalFx.Len() > 0) {
         const before = frame.CopyRgb(img);
         RenderGlobalFx(img, sc, st);
-        st.globalFxPixels = DiffRgb(img, before);
+        globalPixels = DiffRgb(img, before);
     }
+    st.Effects(lanePixels, silkPixels, selectionPixels, globalPixels);
 }
 
 // ---- Spider-silk binding overlay ----
@@ -1868,24 +1906,23 @@ fn RenderSilk(img: frame.Image, sc: scene.Scene, cam: Camera, w: int64, h: int64
             // Twin parallel strands cinching a card corner.
             DrawSilkCurve(img, cam, w, h, s, 0.034, 0.55, false);
             DrawSilkCurve(img, cam, w, h, s, 0.0 - 0.034, 0.55, true);
-            st.silkCurves += 2;
+            st.Silk(2, 2);
         } else {
             var sagMul = 1.0;
             var twist = false;
             if (s.kind == 2) { sagMul = 0.30; twist = true; }
             if (s.kind == 3) { sagMul = 0.88; }
             DrawSilkCurve(img, cam, w, h, s, 0.0, sagMul, twist);
-            st.silkCurves += 1;
+            st.Silk(1, 2);
             if (s.kind == 3) {
                 DrawSilkBead(img, cam, w, h, s, 0.25, sagMul, 0.0);
                 DrawSilkBead(img, cam, w, h, s, 0.50, sagMul, 0.0);
                 DrawSilkBead(img, cam, w, h, s, 0.75, sagMul, 0.0);
-                st.silkKnots += 3;
+                st.Silk(0, 3);
             }
         }
         DrawKnotAt(img, cam, w, h, s.ax, s.ay, s.az, s.thickness);
         DrawKnotAt(img, cam, w, h, s.bx, s.by, s.bz, s.thickness);
-        st.silkKnots += 2;
         i += 1;
     }
 }

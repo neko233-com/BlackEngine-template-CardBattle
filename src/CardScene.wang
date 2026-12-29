@@ -102,15 +102,11 @@ fn HasCardName(cards: List<Card>, name: string) -> bool {
     return false;
 }
 
-fn DefaultLanecards(sc: Scene) {
+pub fn DefaultScene() -> Scene {
+    const sc = BlankScene();
     sc.lanes.Push(new Lane { x: -2.15, z: 0.0, w: 1.92, d: 2.0 });
     sc.lanes.Push(new Lane { x: 0.0, z: 0.0, w: 1.92, d: 2.0 });
     sc.lanes.Push(new Lane { x: 2.15, z: 0.0, w: 1.92, d: 2.0 });
-}
-
-pub fn DefaultScene() -> Scene {
-    const sc = BlankScene();
-    DefaultLanecards(sc);
     // Featured mid-flip legendary card hovering over the centre lane.
     sc.cards.Push(new Card { name: "Nova", cost: 3, power: 7, x: 0.0, y: 1.62, z: 0.15, yaw: 42.0, owner: 0, rarity: 3, style: 0, artR: 1.0, artG: 0.30, artB: 0.55, aura: 4 });
     // Player board.
