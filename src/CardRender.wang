@@ -2,9 +2,9 @@
 // thickness edges, procedural card faces/backs, foil holo sheen, digits, shadows.
 // Pure Wang, deterministic, no fs / no globals.
 
-import "Wmath.wang" as wm;
-import "Frame.wang" as frame;
-import "CardScene.wang" as scene;
+import "Wmath.wang" as Wm;
+import "Frame.wang" as Frame;
+import "CardScene.wang" as CardSceneModule;
 
 @Version("1")
 
@@ -82,10 +82,10 @@ pub fn StatsNew() -> Stats {
 }
 
 pub class Camera {
-    eye: wm.Vec3;
-    fwd: wm.Vec3;
-    right: wm.Vec3;
-    up: wm.Vec3;
+    eye: Wm.Vec3;
+    fwd: Wm.Vec3;
+    right: Wm.Vec3;
+    up: Wm.Vec3;
     tanHalf: float64;
     aspect: float64;
 }
@@ -103,7 +103,7 @@ pub class CardHit {
 }
 
 pub class ScreenCard {
-    card: scene.Card;
+    card: CardSceneModule.Card;
     minx: int64; maxx: int64; miny: int64; maxy: int64;
     all: bool;
     sel: bool;
@@ -132,33 +132,33 @@ fn Fract(v: float64) -> float64 {
 }
 
 fn Rgb(r: float64, g: float64, b: float64) -> int64 {
-    return frame.PackRgb((Clamp01(r / 255.0) * 255.0) as int64, (Clamp01(g / 255.0) * 255.0) as int64, (Clamp01(b / 255.0) * 255.0) as int64);
+    return Frame.PackRgb((Clamp01(r / 255.0) * 255.0) as int64, (Clamp01(g / 255.0) * 255.0) as int64, (Clamp01(b / 255.0) * 255.0) as int64);
 }
 
 fn RgbScale(p: int64, k: float64) -> int64 {
-    return frame.PackRgb(
-        (FClamp((frame.Red(p) as float64) * k, 0.0, 255.0)) as int64,
-        (FClamp((frame.Green(p) as float64) * k, 0.0, 255.0)) as int64,
-        (FClamp((frame.Blue(p) as float64) * k, 0.0, 255.0)) as int64
+    return Frame.PackRgb(
+        (FClamp((Frame.Red(p) as float64) * k, 0.0, 255.0)) as int64,
+        (FClamp((Frame.Green(p) as float64) * k, 0.0, 255.0)) as int64,
+        (FClamp((Frame.Blue(p) as float64) * k, 0.0, 255.0)) as int64
     );
 }
 
 fn MixRgb(a: int64, b: int64, t: float64) -> int64 {
     const u = Clamp01(t);
-    const ar = frame.Red(a) as float64;
-    const ag = frame.Green(a) as float64;
-    const ab = frame.Blue(a) as float64;
-    const br = frame.Red(b) as float64;
-    const bg = frame.Green(b) as float64;
-    const bb = frame.Blue(b) as float64;
-    return frame.PackRgb((ar + (br - ar) * u) as int64, (ag + (bg - ag) * u) as int64, (ab + (bb - ab) * u) as int64);
+    const ar = Frame.Red(a) as float64;
+    const ag = Frame.Green(a) as float64;
+    const ab = Frame.Blue(a) as float64;
+    const br = Frame.Red(b) as float64;
+    const bg = Frame.Green(b) as float64;
+    const bb = Frame.Blue(b) as float64;
+    return Frame.PackRgb((ar + (br - ar) * u) as int64, (ag + (bg - ag) * u) as int64, (ab + (bb - ab) * u) as int64);
 }
 
 fn AddLight(p: int64, r: float64, g: float64, b: float64) -> int64 {
-    return frame.PackRgb(
-        (FClamp((frame.Red(p) as float64) + r, 0.0, 255.0)) as int64,
-        (FClamp((frame.Green(p) as float64) + g, 0.0, 255.0)) as int64,
-        (FClamp((frame.Blue(p) as float64) + b, 0.0, 255.0)) as int64
+    return Frame.PackRgb(
+        (FClamp((Frame.Red(p) as float64) + r, 0.0, 255.0)) as int64,
+        (FClamp((Frame.Green(p) as float64) + g, 0.0, 255.0)) as int64,
+        (FClamp((Frame.Blue(p) as float64) + b, 0.0, 255.0)) as int64
     );
 }
 
@@ -196,17 +196,17 @@ fn KeySpec(nx: float64, ny: float64, nz: float64, rdx: float64, rdy: float64, rd
     return Math.Pow(ndh, 26.0);
 }
 
-pub fn MakeCamera(sc: scene.Scene, w: int64, h: int64) -> Camera {
-    const fwd = wm.V3Norm(wm.V3Sub(sc.target, sc.eye));
-    const right = wm.V3Norm(wm.V3Cross(fwd, wm.V3(0.0, 1.0, 0.0)));
-    const up = wm.V3Cross(right, fwd);
+pub fn MakeCamera(sc: CardSceneModule.Scene, w: int64, h: int64) -> Camera {
+    const fwd = Wm.V3Norm(Wm.V3Sub(sc.target, sc.eye));
+    const right = Wm.V3Norm(Wm.V3Cross(fwd, Wm.V3(0.0, 1.0, 0.0)));
+    const up = Wm.V3Cross(right, fwd);
     return new Camera {
-        eye: wm.V3(sc.eye.x, sc.eye.y, sc.eye.z), fwd: fwd, right: right, up: up,
-        tanHalf: Math.Tan(wm.Rad(sc.fov * 0.5)), aspect: (w as float64) / (h as float64)
+        eye: Wm.V3(sc.eye.x, sc.eye.y, sc.eye.z), fwd: fwd, right: right, up: up,
+        tanHalf: Math.Tan(Wm.Rad(sc.fov * 0.5)), aspect: (w as float64) / (h as float64)
     };
 }
 
-pub fn ProjectPoint(cam: Camera, w: int64, h: int64, p: wm.Vec3) -> Proj {
+pub fn ProjectPoint(cam: Camera, w: int64, h: int64, p: Wm.Vec3) -> Proj {
     const rx = p.x - cam.eye.x;
     const ry = p.y - cam.eye.y;
     const rz = p.z - cam.eye.z;
@@ -223,10 +223,10 @@ pub fn ProjectPoint(cam: Camera, w: int64, h: int64, p: wm.Vec3) -> Proj {
     };
 }
 
-fn BuildScreenCard(cam: Camera, w: int64, h: int64, sc: scene.Scene, index: int32) -> ScreenCard {
+fn BuildScreenCard(cam: Camera, w: int64, h: int64, sc: CardSceneModule.Scene, index: int32) -> ScreenCard {
     const src = sc.cards.Get(index);
     const selected = sc.hasSelect && sc.selectIdx == (index as int64);
-    const c = new scene.Card {
+    const c = new CardSceneModule.Card {
         name: src.name, cost: src.cost, power: src.power, x: src.x, y: src.y, z: src.z,
         yaw: src.yaw, owner: src.owner, rarity: src.rarity, style: src.style,
         artR: src.artR, artG: src.artG, artB: src.artB, aura: src.aura
@@ -235,12 +235,12 @@ fn BuildScreenCard(cam: Camera, w: int64, h: int64, sc: scene.Scene, index: int3
         c.y += sc.selectLift;
         c.yaw += sc.selectYaw;
     }
-    const yaw = wm.Rad(c.yaw);
+    const yaw = Wm.Rad(c.yaw);
     const cy = Math.Cos(yaw);
     const sy = Math.Sin(yaw);
-    const hw = scene.CardWidth() * 0.5;
-    const hh = scene.CardHeight() * 0.5;
-    const ht = scene.CardThickness() * 0.5;
+    const hw = CardSceneModule.CardWidth() * 0.5;
+    const hh = CardSceneModule.CardHeight() * 0.5;
+    const ht = CardSceneModule.CardThickness() * 0.5;
     var minx: float64 = w as float64;
     var miny: float64 = h as float64;
     var maxx: float64 = 0.0;
@@ -254,7 +254,7 @@ fn BuildScreenCard(cam: Camera, w: int64, h: int64, sc: scene.Scene, index: int3
         const px = c.x + cy * ((sx as float64) * hw) + sy * ((sz as float64) * ht);
         const py = c.y + (syi as float64) * hh;
         const pz = c.z - sy * ((sx as float64) * hw) + cy * ((sz as float64) * ht);
-        const pr = ProjectPoint(cam, w, h, wm.V3(px, py, pz));
+        const pr = ProjectPoint(cam, w, h, Wm.V3(px, py, pz));
         if (pr.behind) { all = true; }
         else {
             minx = FMin(minx, pr.sx);
@@ -283,13 +283,13 @@ fn MissHit() -> CardHit {
 }
 
 // Ray vs oriented thin box (card slab). Front faces +normal = (sin yaw, 0, cos yaw).
-pub fn TraceCard(c: scene.Card, ox: float64, oy: float64, oz: float64, dx: float64, dy: float64, dz: float64) -> CardHit {
-    const yaw = wm.Rad(c.yaw);
+pub fn TraceCard(c: CardSceneModule.Card, ox: float64, oy: float64, oz: float64, dx: float64, dy: float64, dz: float64) -> CardHit {
+    const yaw = Wm.Rad(c.yaw);
     const cy = Math.Cos(yaw);
     const sy = Math.Sin(yaw);
-    const hw = scene.CardWidth() * 0.5;
-    const hh = scene.CardHeight() * 0.5;
-    const ht = scene.CardThickness() * 0.5;
+    const hw = CardSceneModule.CardWidth() * 0.5;
+    const hh = CardSceneModule.CardHeight() * 0.5;
+    const ht = CardSceneModule.CardThickness() * 0.5;
     const px = ox - c.x;
     const py = oy - c.y;
     const pz = oz - c.z;
@@ -465,7 +465,7 @@ fn ApplyHolo(col: int64, holo: float64, u: float64, v: float64, yawDeg: float64)
     return AddLight(col, (rr * 185.0 - 45.0) * holo, (gg * 185.0 - 45.0) * holo, (bb * 185.0 - 45.0) * holo);
 }
 
-fn FrameBorder(c: scene.Card, u: float64, v: float64, edge: float64) -> int64 {
+fn FrameBorder(c: CardSceneModule.Card, u: float64, v: float64, edge: float64) -> int64 {
     const rarity = RarityColor(c.rarity);
     const bev = Clamp01(0.62 + 0.38 * ((0.0 - u) * 0.45 + v * 0.45));
     var col = MixRgb(MixRgb(rarity, Rgb(18, 16, 32), 0.42), rarity, bev);
@@ -474,7 +474,7 @@ fn FrameBorder(c: scene.Card, u: float64, v: float64, edge: float64) -> int64 {
     return col;
 }
 
-fn FaceCosmic(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
+fn FaceCosmic(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
@@ -494,8 +494,8 @@ fn FaceCosmic(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
             const ar = c.artR;
             const ag = c.artG;
             const ab = c.artB;
-            const sweep = 0.5 + 0.5 * Math.Sin((u * 1.6 - v * 1.1) * 7.0 + wm.Rad(yawDeg) * 2.0);
-            const rays = 0.5 + 0.5 * Math.Sin((u * 3.4) * 3.0 + (v * 2.0) * 1.0 + wm.Rad(yawDeg) * 3.0);
+            const sweep = 0.5 + 0.5 * Math.Sin((u * 1.6 - v * 1.1) * 7.0 + Wm.Rad(yawDeg) * 2.0);
+            const rays = 0.5 + 0.5 * Math.Sin((u * 3.4) * 3.0 + (v * 2.0) * 1.0 + Wm.Rad(yawDeg) * 3.0);
             const lum = 0.34 + 0.62 * glow + 0.12 * sweep;
             var rr = (ar * lum + (1.0 - ar) * glow * 0.32) * 255.0;
             var gg = (ag * lum + (1.0 - ag) * glow * 0.28) * 255.0;
@@ -538,7 +538,7 @@ fn FaceCosmic(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
 
 // ---- Style 1: anime / cel portrait card ----
 
-fn FaceAnime(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
+fn FaceAnime(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
@@ -563,7 +563,7 @@ fn FaceAnime(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     const artBottom = 0.0 - 0.26;
     if (au <= 0.86 && v >= artBottom && v <= artTop) {
         // Pastel sky + drifting sparkle bands.
-        const band = 0.5 + 0.5 * Math.Sin((u * 2.2 - v * 1.1) * 4.0 + wm.Rad(yawDeg) * 2.0);
+        const band = 0.5 + 0.5 * Math.Sin((u * 2.2 - v * 1.1) * 4.0 + Wm.Rad(yawDeg) * 2.0);
         var rr = 175.0 + 58.0 * ar + 26.0 * band;
         var gg = 212.0 + 30.0 * ag + 20.0 * band;
         var bb = 245.0 + 8.0 * ab + 16.0 * band;
@@ -579,7 +579,7 @@ fn FaceAnime(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
         if (hr < 0.56 && v > 0.0 - 0.08) { isHair = true; }
         if (v > 0.0 && v < 0.42 && au > 0.28 && au < 0.47) { isHair = true; }
         if (isHair) {
-            const strand = 0.5 + 0.5 * Math.Sin(u * 24.0 + v * 5.0 + wm.Rad(yawDeg));
+            const strand = 0.5 + 0.5 * Math.Sin(u * 24.0 + v * 5.0 + Wm.Rad(yawDeg));
             rr = (105.0 + ar * 140.0) * (0.72 + 0.30 * strand);
             gg = (70.0 + ag * 150.0) * (0.72 + 0.30 * strand);
             bb = (130.0 + ab * 120.0) * (0.72 + 0.30 * strand);
@@ -680,8 +680,8 @@ fn SpiderBorder(u: float64, v: float64, edge: float64, yawDeg: float64) -> int64
     const ink = Rgb(15, 10, 20);
     if (edge < 0.017) { return ink; }
     // Comic web pattern over the red suit border.
-    const web = FAbs(Math.Sin((u + v) * 9.0 + wm.Rad(yawDeg) * 0.35));
-    const cross = FAbs(Math.Sin((u - v) * 9.0 - wm.Rad(yawDeg) * 0.25));
+    const web = FAbs(Math.Sin((u + v) * 9.0 + Wm.Rad(yawDeg) * 0.35));
+    const cross = FAbs(Math.Sin((u - v) * 9.0 - Wm.Rad(yawDeg) * 0.25));
     const bev = Clamp01(0.52 + 0.48 * ((0.0 - u) * 0.42 + v * 0.42));
     var bc = red;
     if (web < 0.24 || cross < 0.20) { bc = ink; }
@@ -692,7 +692,7 @@ fn SpiderBorder(u: float64, v: float64, edge: float64, yawDeg: float64) -> int64
 
 // ---- Style 2: spider-suit comic card (web-slinger) ----
 
-fn FaceSpider(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
+fn FaceSpider(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
@@ -711,7 +711,7 @@ fn FaceSpider(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
         const by = v - 0.16;
         const br = Math.Sqrt(bx * bx + by * by);
         const bth = Math.Atan2(by, bx);
-        const ray = 0.5 + 0.5 * Math.Sin(bth * 14.0 + br * 2.5 + wm.Rad(yawDeg) * 0.6);
+        const ray = 0.5 + 0.5 * Math.Sin(bth * 14.0 + br * 2.5 + Wm.Rad(yawDeg) * 0.6);
         var rr = 232.0 + 18.0 * ray;
         var gg = 176.0 + 46.0 * ray;
         var bb = 56.0 + 40.0 * ray;
@@ -785,7 +785,7 @@ fn FaceSpider(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
 }
 // ---- Style 3: gilded tarot / fantasy card ----
 
-fn FaceGilded(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
+fn FaceGilded(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
@@ -891,7 +891,7 @@ fn FaceGilded(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
 fn BoosterBorder(u: float64, v: float64, edge: float64, yawDeg: float64) -> int64 {
     const ink = Rgb(14, 12, 24);
     if (edge < 0.015) { return ink; }
-    const ridge = 0.72 + 0.28 * Math.Sin((u + v) * 42.0 + wm.Rad(yawDeg) * 0.4);
+    const ridge = 0.72 + 0.28 * Math.Sin((u + v) * 42.0 + Wm.Rad(yawDeg) * 0.4);
     const foil = 0.68 + 0.32 * Math.Sin((u - v) * 7.0 + edge * 20.0);
     var rr = 70.0 + 150.0 * foil;
     var gg = 80.0 + 170.0 * foil;
@@ -902,7 +902,7 @@ fn BoosterBorder(u: float64, v: float64, edge: float64, yawDeg: float64) -> int6
     return Rgb(rr, gg, bb);
 }
 
-fn FaceBooster(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
+fn FaceBooster(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
@@ -913,7 +913,7 @@ fn FaceBooster(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 
     const ab = c.artB;
     if (edge < 0.095) { return BoosterBorder(u, v, edge, yawDeg); }
     if (edge < 0.115) { return ink; }
-    const t = wm.Rad(yawDeg);
+    const t = Wm.Rad(yawDeg);
     // Dynamic foil wrapper: diagonal prism bands tinted by art color.
     const sweep = 0.5 + 0.5 * Math.Sin((u * 2.2 + v * 1.4) * 4.0 + t * 1.6);
     const sweep2 = 0.5 + 0.5 * Math.Sin((u * 1.6 - v * 2.4) * 5.0 - t * 1.1);
@@ -964,14 +964,14 @@ fn FaceBooster(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 
     return Rgb(rr, gg, bb);
 }
 
-fn BackBooster(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
+fn BackBooster(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
     if (edge < 0.095) { return BoosterBorder(u, v, edge, yawDeg); }
     const ink = Rgb(14, 12, 24);
     if (edge < 0.115) { return ink; }
-    const t = wm.Rad(yawDeg);
+    const t = Wm.Rad(yawDeg);
     const sweep = 0.5 + 0.5 * Math.Sin((u - v) * 5.0 + t * 1.2);
     var rr = 18.0 + 42.0 * sweep;
     var gg = 22.0 + 44.0 * sweep;
@@ -1000,13 +1000,13 @@ fn BackBooster(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 
 
 // ---- 4 border ambient auras ----
 
-fn AuraBorder(c: scene.Card, u: float64, v: float64, yawDeg: float64, col: int64) -> int64 {
+fn AuraBorder(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64, col: int64) -> int64 {
     if (c.aura <= 0) { return col; }
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
     if (edge > 0.128) { return col; }
-    const t = wm.Rad(yawDeg);
+    const t = Wm.Rad(yawDeg);
     const pulse = 0.5 + 0.5 * Math.Sin(t * 1.6 + (u * 3.6 + v * 2.8) * 2.2 + (c.cost as float64) * 0.37);
     const rim = Clamp01(1.0 - edge / 0.128);
     var rr = 255.0;
@@ -1048,7 +1048,7 @@ fn AuraBorder(c: scene.Card, u: float64, v: float64, yawDeg: float64, col: int64
     return MixRgb(col, ac, strength);
 }
 
-fn AuraHit(c: scene.Card, u: float64, v: float64) -> bool {
+fn AuraHit(c: CardSceneModule.Card, u: float64, v: float64) -> bool {
     if (c.aura <= 0) { return false; }
     const au = FAbs(u);
     const av = FAbs(v);
@@ -1061,7 +1061,7 @@ fn SelectRim(u: float64, v: float64, yawDeg: float64, col: int64) -> int64 {
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
     if (edge > 0.095) { return col; }
-    const pulse = 0.5 + 0.5 * Math.Sin(wm.Rad(yawDeg) * 1.8 + (u + v) * 6.0);
+    const pulse = 0.5 + 0.5 * Math.Sin(Wm.Rad(yawDeg) * 1.8 + (u + v) * 6.0);
     var rc = Rgb(120.0 + 100.0 * pulse, 236.0, 255.0);
     if (edge < 0.017) { rc = Rgb(255.0, 255.0, 255.0); }
     else if (edge > 0.045 && edge < 0.066) { rc = Rgb(255.0, 220.0, 120.0); }
@@ -1069,7 +1069,7 @@ fn SelectRim(u: float64, v: float64, yawDeg: float64, col: int64) -> int64 {
     return MixRgb(col, rc, strength);
 }
 
-fn SelectHit(c: scene.Card, u: float64, v: float64) -> bool {
+fn SelectHit(c: CardSceneModule.Card, u: float64, v: float64) -> bool {
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
@@ -1077,7 +1077,7 @@ fn SelectHit(c: scene.Card, u: float64, v: float64) -> bool {
 }
 // ---- Style 4: retro pixel card (restored) ----
 
-fn FacePixel(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
+fn FacePixel(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
@@ -1152,7 +1152,7 @@ fn FacePixel(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
 }
 
 
-fn BackPixel(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
+fn BackPixel(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
@@ -1201,7 +1201,7 @@ fn BackPixel(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
 }
 
 
-fn ShadeFront(c: scene.Card, u: float64, v: float64, yawDeg: float64, ndl: float64, spec: float64) -> int64 {
+fn ShadeFront(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64, ndl: float64, spec: float64) -> int64 {
     var col: int64 = 0;
     if (c.style == 1) { col = FaceAnime(c, u, v, yawDeg); }
     else if (c.style == 2) { col = FaceSpider(c, u, v, yawDeg); }
@@ -1234,7 +1234,7 @@ fn ShadeFront(c: scene.Card, u: float64, v: float64, yawDeg: float64, ndl: float
     return col;
 }
 
-fn BackCosmic(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
+fn BackCosmic(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
@@ -1267,12 +1267,12 @@ fn BackCosmic(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     if (rr > 0.24 && rr < 0.42 && gd < 0.16) {
         col = MixRgb(accent, Rgb(255, 255, 255), 0.35);
     }
-    const sheen = 0.5 + 0.5 * Math.Sin((u + v) * 5.0 + wm.Rad(yawDeg) * 2.5);
+    const sheen = 0.5 + 0.5 * Math.Sin((u + v) * 5.0 + Wm.Rad(yawDeg) * 2.5);
     if (sheen > 0.86) { col = AddLight(col, 36.0, 34.0, 46.0); }
     return col;
 }
 
-fn BackAnime(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
+fn BackAnime(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
@@ -1293,7 +1293,7 @@ fn BackAnime(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     }
     if (edge < 0.095) { return Rgb(255, 190, 235); }
     // Pastel waves.
-    const wave = 0.5 + 0.5 * Math.Sin((u * 2.4 + v * 1.8) * 3.2 + wm.Rad(yawDeg) * 2.0);
+    const wave = 0.5 + 0.5 * Math.Sin((u * 2.4 + v * 1.8) * 3.2 + Wm.Rad(yawDeg) * 2.0);
     var rr = 228.0 + 22.0 * ar - 26.0 * wave;
     var gg = 178.0 + 46.0 * ag + 18.0 * wave;
     var bb = 236.0 + 12.0 * ab + 12.0 * wave;
@@ -1321,7 +1321,7 @@ fn BackAnime(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     return Rgb(rr, gg, bb);
 }
 
-fn BackSpider(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
+fn BackSpider(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
@@ -1370,7 +1370,7 @@ fn BackSpider(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     if (hs >= 0 && hs < 2 && r > 0.58) { rr = 250.0; gg = 250.0; bb = 255.0; }
     return Rgb(rr, gg, bb);
 }
-fn BackGilded(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
+fn BackGilded(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     const au = FAbs(u);
     const av = FAbs(v);
     const edge = FMin(1.0 - au, 1.0 - av);
@@ -1426,13 +1426,13 @@ fn BackGilded(c: scene.Card, u: float64, v: float64, yawDeg: float64) -> int64 {
     // Diamond lattice corners.
     const dia = FAbs(u) * 0.82 + av;
     if ((dia > 0.34 && dia < 0.36) || (dia > 0.60 && dia < 0.62)) { col = MixRgb(col, gold, 0.55); }
-    const sheen = 0.5 + 0.5 * Math.Sin((u + v) * 5.0 + wm.Rad(yawDeg) * 2.5);
+    const sheen = 0.5 + 0.5 * Math.Sin((u + v) * 5.0 + Wm.Rad(yawDeg) * 2.5);
     if (sheen > 0.90) { col = AddLight(col, 44.0, 36.0, 18.0); }
     if (ink == ink) { col = col; }
     return col;
 }
 
-fn ShadeBack(c: scene.Card, u: float64, v: float64, yawDeg: float64, ndl: float64, spec: float64) -> int64 {
+fn ShadeBack(c: CardSceneModule.Card, u: float64, v: float64, yawDeg: float64, ndl: float64, spec: float64) -> int64 {
     var col: int64 = 0;
     if (c.style == 1) { col = BackAnime(c, u, v, yawDeg); }
     else if (c.style == 2) { col = BackSpider(c, u, v, yawDeg); }
@@ -1458,8 +1458,8 @@ fn ShadeBack(c: scene.Card, u: float64, v: float64, yawDeg: float64, ndl: float6
     col = AuraBorder(c, u, v, yawDeg, col);
     return col;
 }
-fn ShadeEdge(c: scene.Card, axis: int64, side: float64, yawDeg: float64, rdx: float64, rdy: float64, rdz: float64) -> int64 {
-    const yaw = wm.Rad(yawDeg);
+fn ShadeEdge(c: CardSceneModule.Card, axis: int64, side: float64, yawDeg: float64, rdx: float64, rdy: float64, rdz: float64) -> int64 {
+    const yaw = Wm.Rad(yawDeg);
     const cy = Math.Cos(yaw);
     const sy = Math.Sin(yaw);
     var nx = 0.0;
@@ -1568,7 +1568,7 @@ fn BoardXMax() -> float64 { return 2.85; }
 fn BoardZMin() -> float64 { return 0.0 - 1.85; }
 fn BoardZMax() -> float64 { return 2.95; }
 
-pub fn ShadeFloor(sc: scene.Scene, x: float64, z: float64) -> FloorOut {
+pub fn ShadeFloor(sc: CardSceneModule.Scene, x: float64, z: float64) -> FloorOut {
     if (x < BoardXMin() || x > BoardXMax() || z < BoardZMin() || z > BoardZMax()) {
         return new FloorOut { rgb: 0, inLane: false, inBoard: false, shadow: false };
     }
@@ -1632,7 +1632,7 @@ pub fn ShadeFloor(sc: scene.Scene, x: float64, z: float64) -> FloorOut {
     var ci: int32 = 0;
     while (ci < sc.cards.Len()) {
         const c = sc.cards.Get(ci);
-        const yaw = wm.Rad(c.yaw);
+        const yaw = Wm.Rad(c.yaw);
         const cy = Math.Cos(yaw);
         const sy = Math.Sin(yaw);
         const dx = x - c.x - (c.y - 0.6) * 0.16;
@@ -1654,7 +1654,7 @@ pub fn ShadeFloor(sc: scene.Scene, x: float64, z: float64) -> FloorOut {
     return new FloorOut { rgb: col, inLane: inLane, inBoard: true, shadow: shadow };
 }
 
-pub fn Render(img: frame.Image, sc: scene.Scene, st: Stats) {
+pub fn Render(img: Frame.Image, sc: CardSceneModule.Scene, st: Stats) {
     const w = img.w;
     const h = img.h;
     st.Reset(w * h);
@@ -1699,7 +1699,7 @@ pub fn Render(img: frame.Image, sc: scene.Scene, st: Stats) {
             var found: bool = false;
             var bestSel: bool = false;
             var bestHit = MissHit();
-            var bestCard: scene.Card = new scene.Card { name: "", cost: 0, power: 0, x: 0.0, y: 0.0, z: 0.0, yaw: 0.0, owner: 0, rarity: 0, style: 0, artR: 0.0, artG: 0.0, artB: 0.0, aura: 0 };
+            var bestCard: CardSceneModule.Card = new CardSceneModule.Card { name: "", cost: 0, power: 0, x: 0.0, y: 0.0, z: 0.0, yaw: 0.0, owner: 0, rarity: 0, style: 0, artR: 0.0, artG: 0.0, artB: 0.0, aura: 0 };
             var ci: int32 = 0;
             while (ci < screens.Len()) {
                 const scn = screens.Get(ci);
@@ -1720,7 +1720,7 @@ pub fn Render(img: frame.Image, sc: scene.Scene, st: Stats) {
                     col = ShadeEdge(bestCard, bestHit.axis, bestHit.side, bestCard.yaw, rdx, rdy, rdz);
                     st.Edge();
                 } else {
-                    const yaw = wm.Rad(bestCard.yaw);
+                    const yaw = Wm.Rad(bestCard.yaw);
                     const cy = Math.Cos(yaw);
                     const sy = Math.Sin(yaw);
                     var sign = 0.0 - 1.0;
@@ -1743,7 +1743,7 @@ pub fn Render(img: frame.Image, sc: scene.Scene, st: Stats) {
                 }
             }
 
-            frame.Plot(img, x, y, frame.Red(col), frame.Green(col), frame.Blue(col));
+            Frame.Plot(img, x, y, Frame.Red(col), Frame.Green(col), Frame.Blue(col));
             x += 1;
         }
         y += 1;
@@ -1753,22 +1753,22 @@ pub fn Render(img: frame.Image, sc: scene.Scene, st: Stats) {
     var selectionPixels: int64 = 0;
     var globalPixels: int64 = 0;
     if (sc.laneFx.Len() > 0) {
-        const before = frame.CopyRgb(img);
+        const before = Frame.CopyRgb(img);
         RenderLaneFx(img, sc, cam, w, h, st);
         lanePixels = DiffRgb(img, before);
     }
     if (sc.silks.Len() > 0) {
-        const before = frame.CopyRgb(img);
+        const before = Frame.CopyRgb(img);
         RenderSilk(img, sc, cam, w, h, st);
         silkPixels = DiffRgb(img, before);
     }
     if (sc.hasSelect) {
-        const before = frame.CopyRgb(img);
+        const before = Frame.CopyRgb(img);
         RenderSelectRing(img, sc, cam, w, h);
         selectionPixels = DiffRgb(img, before);
     }
     if (sc.globalFx.Len() > 0) {
-        const before = frame.CopyRgb(img);
+        const before = Frame.CopyRgb(img);
         RenderGlobalFx(img, sc, st);
         globalPixels = DiffRgb(img, before);
     }
@@ -1782,14 +1782,14 @@ fn SilkRadius(cam: Camera, h: int64, cz: float64, thickness: float64) -> float64
     return FClamp(thickness * pixScale, 0.55, 3.4);
 }
 
-fn BlendPx(img: frame.Image, x: int64, y: int64, col: int64, alpha: float64) {
+fn BlendPx(img: Frame.Image, x: int64, y: int64, col: int64, alpha: float64) {
     if (x < 0 || y < 0 || x >= img.w || y >= img.h) { return; }
-    const existing = frame.GetPixel(img, x, y);
+    const existing = Frame.GetPixel(img, x, y);
     const mixed = MixRgb(existing, col, alpha);
-    frame.Plot(img, x, y, frame.Red(mixed), frame.Green(mixed), frame.Blue(mixed));
+    Frame.Plot(img, x, y, Frame.Red(mixed), Frame.Green(mixed), Frame.Blue(mixed));
 }
 
-fn DrawSilkSample(img: frame.Image, fx: float64, fy: float64, rpx: float64, core: int64, glow: int64, alphaK: float64) {
+fn DrawSilkSample(img: Frame.Image, fx: float64, fy: float64, rpx: float64, core: int64, glow: int64, alphaK: float64) {
     const reach = rpx + 1.25;
     const x0 = FloorI(fx - reach);
     const x1 = FloorI(fx + reach) + 1;
@@ -1814,7 +1814,7 @@ fn DrawSilkSample(img: frame.Image, fx: float64, fy: float64, rpx: float64, core
     }
 }
 
-fn DrawSilkSegment(img: frame.Image, cam: Camera, h: int64, a: Proj, b: Proj, rpa: float64, rpb: float64, coreA: int64, coreB: int64, glow: int64) {
+fn DrawSilkSegment(img: Frame.Image, cam: Camera, h: int64, a: Proj, b: Proj, rpa: float64, rpb: float64, coreA: int64, coreB: int64, glow: int64) {
     const dx = b.sx - a.sx;
     const dy = b.sy - a.sy;
     const mdx = FAbs(dx);
@@ -1833,7 +1833,7 @@ fn DrawSilkSegment(img: frame.Image, cam: Camera, h: int64, a: Proj, b: Proj, rp
     }
 }
 
-fn DrawSilkCurve(img: frame.Image, cam: Camera, w: int64, h: int64, s: scene.Silk, yOff: float64, sagMul: float64, twist: bool) {
+fn DrawSilkCurve(img: Frame.Image, cam: Camera, w: int64, h: int64, s: CardSceneModule.Silk, yOff: float64, sagMul: float64, twist: bool) {
     const steps: int64 = 24;
     var prev = new Proj { sx: 0.0, sy: 0.0, behind: true };
     var prevR = 1.0;
@@ -1844,7 +1844,7 @@ fn DrawSilkCurve(img: frame.Image, cam: Camera, w: int64, h: int64, s: scene.Sil
         const x = s.ax + (s.bx - s.ax) * t;
         const y = s.ay + (s.by - s.ay) * t - s.sag * 4.0 * t * (1.0 - t) * sagMul + yOff;
         const z = s.az + (s.bz - s.az) * t;
-        const pr = ProjectPoint(cam, w, h, wm.V3(x, y, z));
+        const pr = ProjectPoint(cam, w, h, Wm.V3(x, y, z));
         const rx = x - cam.eye.x;
         const ry = y - cam.eye.y;
         const rz = z - cam.eye.z;
@@ -1864,8 +1864,8 @@ fn DrawSilkCurve(img: frame.Image, cam: Camera, w: int64, h: int64, s: scene.Sil
     }
 }
 
-fn DrawKnotAt(img: frame.Image, cam: Camera, w: int64, h: int64, x: float64, y: float64, z: float64, thickness: float64) {
-    const pr = ProjectPoint(cam, w, h, wm.V3(x, y, z));
+fn DrawKnotAt(img: Frame.Image, cam: Camera, w: int64, h: int64, x: float64, y: float64, z: float64, thickness: float64) {
+    const pr = ProjectPoint(cam, w, h, Wm.V3(x, y, z));
     if (pr.behind) { return; }
     const rx = x - cam.eye.x;
     const ry = y - cam.eye.y;
@@ -1884,11 +1884,11 @@ fn DrawKnotAt(img: frame.Image, cam: Camera, w: int64, h: int64, x: float64, y: 
     DrawSilkSample(img, pr.sx, pr.sy - off, 0.85, white, glow, 0.72);
 }
 
-fn DrawSilkBead(img: frame.Image, cam: Camera, w: int64, h: int64, s: scene.Silk, t: float64, sagMul: float64, yOff: float64) {
+fn DrawSilkBead(img: Frame.Image, cam: Camera, w: int64, h: int64, s: CardSceneModule.Silk, t: float64, sagMul: float64, yOff: float64) {
     const x = s.ax + (s.bx - s.ax) * t;
     const y = s.ay + (s.by - s.ay) * t - s.sag * 4.0 * t * (1.0 - t) * sagMul + yOff;
     const z = s.az + (s.bz - s.az) * t;
-    const pr = ProjectPoint(cam, w, h, wm.V3(x, y, z));
+    const pr = ProjectPoint(cam, w, h, Wm.V3(x, y, z));
     if (pr.behind) { return; }
     const rx = x - cam.eye.x;
     const ry = y - cam.eye.y;
@@ -1898,7 +1898,7 @@ fn DrawSilkBead(img: frame.Image, cam: Camera, w: int64, h: int64, s: scene.Silk
     DrawSilkSample(img, pr.sx, pr.sy, rpx, Rgb(255.0, 244.0, 210.0), Rgb(255.0, 190.0, 96.0), 1.0);
 }
 
-fn RenderSilk(img: frame.Image, sc: scene.Scene, cam: Camera, w: int64, h: int64, st: Stats) {
+fn RenderSilk(img: Frame.Image, sc: CardSceneModule.Scene, cam: Camera, w: int64, h: int64, st: Stats) {
     var i: int32 = 0;
     while (i < sc.silks.Len()) {
         const s = sc.silks.Get(i);
@@ -1928,7 +1928,7 @@ fn RenderSilk(img: frame.Image, sc: scene.Scene, cam: Camera, w: int64, h: int64
 }
 // ---- Post-process FX: lane play effects, selection ring, global effects ----
 
-fn DiffRgb(img: frame.Image, before: List<int64>) -> int64 {
+fn DiffRgb(img: Frame.Image, before: List<int64>) -> int64 {
     var diff: int64 = 0;
     const total = img.rgb.Len() as int64;
     var k: int64 = 0;
@@ -1939,19 +1939,19 @@ fn DiffRgb(img: frame.Image, before: List<int64>) -> int64 {
     return diff;
 }
 
-pub fn AddGlow(img: frame.Image, fx: float64, fy: float64, radius: float64, r: float64, g: float64, b: float64, alphaK: float64) {
+pub fn AddGlow(img: Frame.Image, fx: float64, fy: float64, radius: float64, r: float64, g: float64, b: float64, alphaK: float64) {
     DrawSilkSample(img, fx, fy, radius, Rgb(r, g, b), Rgb(r, g, b), alphaK);
 }
 
-fn GlowWorld(img: frame.Image, cam: Camera, w: int64, h: int64, x: float64, y: float64, z: float64, rpx: float64, r: float64, g: float64, b: float64, alphaK: float64) {
-    const pr = ProjectPoint(cam, w, h, wm.V3(x, y, z));
+fn GlowWorld(img: Frame.Image, cam: Camera, w: int64, h: int64, x: float64, y: float64, z: float64, rpx: float64, r: float64, g: float64, b: float64, alphaK: float64) {
+    const pr = ProjectPoint(cam, w, h, Wm.V3(x, y, z));
     if (pr.behind) { return; }
     DrawSilkSample(img, pr.sx, pr.sy, rpx, Rgb(r, g, b), Rgb(r, g, b), alphaK);
 }
 
-fn GlowWorldLine(img: frame.Image, cam: Camera, w: int64, h: int64, ax: float64, ay: float64, az: float64, bx: float64, by: float64, bz: float64, rpx: float64, r: float64, g: float64, b: float64, alphaK: float64) {
-    const pa = ProjectPoint(cam, w, h, wm.V3(ax, ay, az));
-    const pb = ProjectPoint(cam, w, h, wm.V3(bx, by, bz));
+fn GlowWorldLine(img: Frame.Image, cam: Camera, w: int64, h: int64, ax: float64, ay: float64, az: float64, bx: float64, by: float64, bz: float64, rpx: float64, r: float64, g: float64, b: float64, alphaK: float64) {
+    const pa = ProjectPoint(cam, w, h, Wm.V3(ax, ay, az));
+    const pb = ProjectPoint(cam, w, h, Wm.V3(bx, by, bz));
     if (pa.behind || pb.behind) { return; }
     const n: int64 = 14;
     var j: int64 = 0;
@@ -1964,7 +1964,7 @@ fn GlowWorldLine(img: frame.Image, cam: Camera, w: int64, h: int64, ax: float64,
     }
 }
 
-fn RenderLaneFx(img: frame.Image, sc: scene.Scene, cam: Camera, w: int64, h: int64, st: Stats) {
+fn RenderLaneFx(img: Frame.Image, sc: CardSceneModule.Scene, cam: Camera, w: int64, h: int64, st: Stats) {
     var i: int32 = 0;
     while (i < sc.laneFx.Len()) {
         const fx = sc.laneFx.Get(i);
@@ -2075,11 +2075,11 @@ fn RenderLaneFx(img: frame.Image, sc: scene.Scene, cam: Camera, w: int64, h: int
     }
 }
 
-fn RenderSelectRing(img: frame.Image, sc: scene.Scene, cam: Camera, w: int64, h: int64) {
+fn RenderSelectRing(img: Frame.Image, sc: CardSceneModule.Scene, cam: Camera, w: int64, h: int64) {
     if (!sc.hasSelect) { return; }
     if (sc.selectIdx < 0 || sc.selectIdx >= (sc.cards.Len() as int64)) { return; }
     const c = sc.cards.Get(sc.selectIdx as int32);
-    const ph = wm.Rad(c.yaw) * 2.2;
+    const ph = Wm.Rad(c.yaw) * 2.2;
     var k: int64 = 0;
     while (k < 40) {
         const a = (k as float64) / 40.0 * 6.28318 + ph;
@@ -2099,7 +2099,7 @@ fn RenderSelectRing(img: frame.Image, sc: scene.Scene, cam: Camera, w: int64, h:
     }
 }
 
-fn RenderGlobalFx(img: frame.Image, sc: scene.Scene, st: Stats) {
+fn RenderGlobalFx(img: Frame.Image, sc: CardSceneModule.Scene, st: Stats) {
     const w = img.w;
     const h = img.h;
     var fi: int32 = 0;

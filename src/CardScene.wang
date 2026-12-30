@@ -1,7 +1,7 @@
 // CardBattle template scene model + text resource parser.
 // Pure data (no fs / no globals): camera, combat lanes and 3D cards.
 
-import "Wmath.wang" as wm;
+import "Wmath.wang" as Wm;
 
 @Version("1")
 
@@ -33,8 +33,8 @@ pub class GlobalFx { kind: int64; phase: float64; }
 
 pub class Scene {
     theme: int64;          // 0 cosmic arena, 1 emerald arena
-    eye: wm.Vec3;
-    target: wm.Vec3;
+    eye: Wm.Vec3;
+    target: Wm.Vec3;
     fov: float64;          // degrees
     lanes: List<Lane>;
     cards: List<Card>;
@@ -56,8 +56,8 @@ pub fn CardThickness() -> float64 { return 0.11; }
 fn BlankScene() -> Scene {
     return new Scene {
         theme: 0,
-        eye: wm.V3(0.0, 3.35, 6.3),
-        target: wm.V3(0.0, 0.62, 0.0),
+        eye: Wm.V3(0.0, 3.35, 6.3),
+        target: Wm.V3(0.0, 0.62, 0.0),
         fov: 48.0,
         lanes: List.New(),
         cards: List.New(),
@@ -155,8 +155,8 @@ pub fn ParseScene(text: string) -> SceneLoad {
                 if (!InRange(fov, 20.0, 110.0) || len < 0.5) { return Fail("bad_camera"); }
                 if (!InRange(ex, -12.0, 12.0) || !InRange(ey, 0.2, 12.0) || !InRange(ez, 0.5, 16.0)) { return Fail("bad_camera"); }
                 if (!InRange(tx, -8.0, 8.0) || !InRange(ty, -2.0, 8.0) || !InRange(tz, -8.0, 8.0)) { return Fail("bad_camera"); }
-                sc.eye = wm.V3(ex, ey, ez);
-                sc.target = wm.V3(tx, ty, tz);
+                sc.eye = Wm.V3(ex, ey, ez);
+                sc.target = Wm.V3(tx, ty, tz);
                 sc.fov = fov;
             } else if (kw == "lane") {
                 if (f.Len() != 5) { return Fail("bad_lane"); }

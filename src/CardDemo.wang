@@ -2,11 +2,11 @@ import "Logger.wang" as Logger;
 // CardDemo — deterministic card battle template wiring: load scene, render two
 // flip states (rest pose and mid-flip sweep), dump PNG shots.
 
-import io;
-import "Frame.wang" as frame;
-import "ImageIo.wang" as image_io;
-import "CardScene.wang" as scene;
-import "CardRender.wang" as render;
+import IoStreams;
+import "Frame.wang" as Frame;
+import "ImageIo.wang" as ImageIo;
+import "CardScene.wang" as CardSceneModule;
+import "CardRender.wang" as CardRenderModule;
 
 @Version("1")
 
@@ -51,17 +51,17 @@ fn EmptyReport(error: string) -> DemoReport {
 }
 
 pub fn RunDemo(verbose: bool) -> DemoReport {
-    const text = io.read_all("src/resources/default-scene.txt");
-    const parsed = scene.ParseScene(text);
+    const text = IoStreams.read_all("src/resources/default-scene.txt");
+    const parsed = CardSceneModule.ParseScene(text);
     if (!parsed.Ok) { return EmptyReport(parsed.Error); }
     const sc = parsed.Data;
-    const idx = scene.FindFlipIndex(sc);
+    const idx = CardSceneModule.FindFlipIndex(sc);
     if (idx < 0) { return EmptyReport("no_flip_card"); }
-    const sc2 = scene.ParseScene(text).Data;
+    const sc2 = CardSceneModule.ParseScene(text).Data;
     const flip = sc2.cards.Get(idx as int32);
     flip.yaw = flip.yaw + 26.0;
     flip.y = flip.y + 0.05;
-    var states: List<scene.Scene> = List.New();
+    var states: List<CardSceneModule.Scene> = List.New();
     states.Push(sc);
     states.Push(sc2);
     var names: List<string> = List.New();
@@ -87,12 +87,12 @@ pub fn RunDemo(verbose: bool) -> DemoReport {
     var totalSelect: int64 = 0;
     var k: int32 = 0;
     while (k < states.Len()) {
-        const img = frame.ImageNew(SHOT_W, SHOT_H);
-        const st = render.StatsNew();
-        render.Render(img, states.Get(k), st);
-        hashes.Push(frame.FrameHash(img));
+        const img = Frame.ImageNew(SHOT_W, SHOT_H);
+        const st = CardRenderModule.StatsNew();
+        CardRenderModule.Render(img, states.Get(k), st);
+        hashes.Push(Frame.FrameHash(img));
         const path = "build/shots/cardbattle-" + names.Get(k) + ".png";
-        image_io.SavePng(img, path);
+        ImageIo.SavePng(img, path);
         paths.Push(path);
         totalPixels += st.pixels;
         totalBoard += st.boardHits;
@@ -112,10 +112,10 @@ pub fn RunDemo(verbose: bool) -> DemoReport {
         totalSelect += st.selectPixels;
         k += 1;
     }
-    const imgAgain = frame.ImageNew(SHOT_W, SHOT_H);
-    const stAgain = render.StatsNew();
-    render.Render(imgAgain, states.Get(0), stAgain);
-    const stable = frame.FrameHash(imgAgain) == hashes.Get(0);
+    const imgAgain = Frame.ImageNew(SHOT_W, SHOT_H);
+    const stAgain = CardRenderModule.StatsNew();
+    CardRenderModule.Render(imgAgain, states.Get(0), stAgain);
+    const stable = Frame.FrameHash(imgAgain) == hashes.Get(0);
     const differ = hashes.Get(0) != hashes.Get(1);
     if (verbose) {
         Logger.Info("cardbattle-template cards={sc.cards.Len()} lanes={sc.lanes.Len()} silks={sc.silks.Len()} lane_fx={sc.laneFx.Len()} global_fx={sc.globalFx.Len()} flip_index={idx}");

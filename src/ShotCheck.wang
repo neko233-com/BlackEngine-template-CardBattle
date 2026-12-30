@@ -2,7 +2,7 @@
 // decode + non-black pixel count. Reads fs.read_bytes hex; no image decoder
 // dependency, no globals, deterministic.
 
-import fs;
+import FileSystem;
 
 @Version("1")
 
@@ -124,7 +124,7 @@ pub fn InspectHeader(path: string) -> ShotInfo {
     if (Fs.Exists(path) == false) {
         return new ShotInfo { ok: false, error: "missing file", path: path, bytes: 0, w: 0, h: 0, nonblack: 0 };
     }
-    const hex = fs.read_bytes(path);
+    const hex = FileSystem.read_bytes(path);
     const nbytes = hex.Len() / 2;
     if (hex.Len() < 114 || hex.Substr(0, 16) != "89504e470d0a1a0a") {
         return new ShotInfo { ok: false, error: "bad PNG signature", path: path, bytes: nbytes, w: 0, h: 0, nonblack: 0 };
@@ -147,7 +147,7 @@ pub fn Inspect(path: string) -> ShotInfo {
     if (Fs.Exists(path) == false) {
         return new ShotInfo { ok: false, error: "missing file", path: path, bytes: 0, w: 0, h: 0, nonblack: 0 };
     }
-    const hex = fs.read_bytes(path);
+    const hex = FileSystem.read_bytes(path);
     const nbytes = hex.Len() / 2;
     if (hex.Len() < 114 || hex.Substr(0, 16) != "89504e470d0a1a0a") {
         return new ShotInfo { ok: false, error: "bad PNG signature", path: path, bytes: nbytes, w: 0, h: 0, nonblack: 0 };

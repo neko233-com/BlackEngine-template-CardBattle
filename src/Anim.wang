@@ -1,17 +1,17 @@
 // 3D card animations: draw-card flight, booster pack opening and interactive select pose.
 // Pure Wang: builds deterministic 3D scenes from a base scene text and renders frames.
 
-import io;
-import "Frame.wang" as frame;
-import "CardScene.wang" as scene;
-import "CardRender.wang" as render;
-import "Wmath.wang" as wm;
+import IoStreams;
+import "Frame.wang" as Frame;
+import "CardScene.wang" as CardSceneModule;
+import "CardRender.wang" as CardRenderModule;
+import "Wmath.wang" as Wm;
 
 @Version("1")
 
 pub class AnimFrame {
-    img: frame.Image;
-    stats: render.Stats;
+    img: Frame.Image;
+    stats: CardRenderModule.Stats;
     sparks: int64;
 }
 
@@ -26,7 +26,7 @@ fn FClamp01(v: float64) -> float64 {
     return v;
 }
 
-fn DiffPx(img: frame.Image, before: List<int64>) -> int64 {
+fn DiffPx(img: Frame.Image, before: List<int64>) -> int64 {
     var diff: int64 = 0;
     const total = img.rgb.Len() as int64;
     var k: int64 = 0;
@@ -37,12 +37,12 @@ fn DiffPx(img: frame.Image, before: List<int64>) -> int64 {
     return diff;
 }
 
-fn CopyCard(c: scene.Card) -> scene.Card {
-    return new scene.Card { name: c.name, cost: c.cost, power: c.power, x: c.x, y: c.y, z: c.z, yaw: c.yaw, owner: c.owner, rarity: c.rarity, style: c.style, artR: c.artR, artG: c.artG, artB: c.artB, aura: c.aura };
+fn CopyCard(c: CardSceneModule.Card) -> CardSceneModule.Card {
+    return new CardSceneModule.Card { name: c.name, cost: c.cost, power: c.power, x: c.x, y: c.y, z: c.z, yaw: c.yaw, owner: c.owner, rarity: c.rarity, style: c.style, artR: c.artR, artG: c.artG, artB: c.artB, aura: c.aura };
 }
 
-fn MakeCard(name: string, cost: int64, power: int64, x: float64, y: float64, z: float64, yaw: float64, owner: int64, rarity: int64, style: int64, ar: float64, ag: float64, ab: float64, aura: int64) -> scene.Card {
-    return new scene.Card { name: name, cost: cost, power: power, x: x, y: y, z: z, yaw: yaw, owner: owner, rarity: rarity, style: style, artR: ar, artG: ag, artB: ab, aura: aura };
+fn MakeCard(name: string, cost: int64, power: int64, x: float64, y: float64, z: float64, yaw: float64, owner: int64, rarity: int64, style: int64, ar: float64, ag: float64, ab: float64, aura: int64) -> CardSceneModule.Card {
+    return new CardSceneModule.Card { name: name, cost: cost, power: power, x: x, y: y, z: z, yaw: yaw, owner: owner, rarity: rarity, style: style, artR: ar, artG: ag, artB: ab, aura: aura };
 }
 
 fn Lerp(a: float64, b: float64, t: float64) -> float64 {
@@ -53,7 +53,7 @@ fn FAbsF(v: float64) -> float64 { if (v < 0.0) { return 0.0 - v; } return v; }
 
 // Portrait draw animation: card flips up from the deck into a centre-screen reveal,
 // then settles into the hand at bottom centre.
-fn DrawPose(t: float64) -> scene.Card {
+fn DrawPose(t: float64) -> CardSceneModule.Card {
     const c = FClamp01(t);
     var x = 0.0;
     var y = 0.0;
@@ -77,8 +77,8 @@ fn DrawPose(t: float64) -> scene.Card {
     return MakeCard("Draw", 3, 7, x, y, z, yaw, 2, 3, 0, 1.0, 0.40, 0.72, 4);
 }
 
-fn StageBase(text: string) -> scene.Scene {
-    const p = scene.ParseScene(text);
+fn StageBase(text: string) -> CardSceneModule.Scene {
+    const p = CardSceneModule.ParseScene(text);
     const sc = p.Data;
     sc.silks = List.New();
     sc.laneFx = List.New();
@@ -108,11 +108,11 @@ pub fn DrawFrame(text: string, t: float64, w: int64, h: int64) -> AnimFrame {
     sc.cards.Push(MakeCard("HandR", 3, 6, 1.20, 0.80, 2.30, -5.0, 2, 1, 4, 0.85, 0.75, 0.35, 3));
     // Flying card with lift + flip.
     sc.cards.Push(DrawPose(t));
-    const img = frame.ImageNew(w, h);
-    const st = render.StatsNew();
-    render.Render(img, sc, st);
-    const before = frame.CopyRgb(img);
-    const cam = render.MakeCamera(sc, w, h);
+    const img = Frame.ImageNew(w, h);
+    const st = CardRenderModule.StatsNew();
+    CardRenderModule.Render(img, sc, st);
+    const before = Frame.CopyRgb(img);
+    const cam = CardRenderModule.MakeCamera(sc, w, h);
     var gs = (h as float64) / 84.0;
     if (gs < 0.35) { gs = 0.35; }
     // Spark trail along the recent trajectory in 3D.
@@ -121,11 +121,11 @@ pub fn DrawFrame(text: string, t: float64, w: int64, h: int64) -> AnimFrame {
         const tt = t - (s as float64) * 0.045;
         if (tt > 0.0) {
             const cp = DrawPose(tt);
-            const pr = render.ProjectPoint(cam, w, h, wm.V3(cp.x, cp.y + 0.10, cp.z));
+            const pr = CardRenderModule.ProjectPoint(cam, w, h, Wm.V3(cp.x, cp.y + 0.10, cp.z));
             if (!pr.behind) {
                 const r = (1.5 - (s as float64) * 0.20) * gs;
-                render.AddGlow(img, pr.sx, pr.sy, r, 255.0, 224.0, 132.0, 0.90);
-                render.AddGlow(img, pr.sx + 1.2 * gs, pr.sy - 0.8 * gs, r * 0.55, 150.0, 236.0, 255.0, 0.80);
+                CardRenderModule.AddGlow(img, pr.sx, pr.sy, r, 255.0, 224.0, 132.0, 0.90);
+                CardRenderModule.AddGlow(img, pr.sx + 1.2 * gs, pr.sy - 0.8 * gs, r * 0.55, 150.0, 236.0, 255.0, 0.80);
             }
         }
         s += 1;
@@ -133,12 +133,12 @@ pub fn DrawFrame(text: string, t: float64, w: int64, h: int64) -> AnimFrame {
     // Landing burst when the card settles into the hand.
     if (t > 0.82) {
         const k = (t - 0.82) / 0.18;
-        const pc = render.ProjectPoint(cam, w, h, wm.V3(0.0, 0.86, 2.58));
+        const pc = CardRenderModule.ProjectPoint(cam, w, h, Wm.V3(0.0, 0.86, 2.58));
         if (!pc.behind) {
             var j: int64 = 0;
             while (j < 10) {
                 const a = (j as float64) / 10.0 * 6.28318;
-                render.AddGlow(img, pc.sx + Math.Cos(a) * 16.0 * k * gs, pc.sy + Math.Sin(a) * 12.0 * k * gs, 1.1 * gs, 255.0, 236.0, 170.0, 0.85);
+                CardRenderModule.AddGlow(img, pc.sx + Math.Cos(a) * 16.0 * k * gs, pc.sy + Math.Sin(a) * 12.0 * k * gs, 1.1 * gs, 255.0, 236.0, 170.0, 0.85);
                 j += 1;
             }
         }
@@ -176,23 +176,23 @@ pub fn PackFrame(text: string, t: float64, w: int64, h: int64) -> AnimFrame {
         sc.cards.Push(MakeCard("PackCard", i + 1, 3 + i, x, y, z, yaw, 2, rarity, i, 0.35 + idx * 0.12, 0.55, 0.85 - idx * 0.08, aura));
         i += 1;
     }
-    const img = frame.ImageNew(w, h);
-    const st = render.StatsNew();
-    render.Render(img, sc, st);
-    const before = frame.CopyRgb(img);
-    const cam = render.MakeCamera(sc, w, h);
+    const img = Frame.ImageNew(w, h);
+    const st = CardRenderModule.StatsNew();
+    CardRenderModule.Render(img, sc, st);
+    const before = Frame.CopyRgb(img);
+    const cam = CardRenderModule.MakeCamera(sc, w, h);
     var gs = (h as float64) / 84.0;
     if (gs < 0.35) { gs = 0.35; }
-    const pc = render.ProjectPoint(cam, w, h, wm.V3(0.0, py + 0.1, pz));
+    const pc = CardRenderModule.ProjectPoint(cam, w, h, Wm.V3(0.0, py + 0.1, pz));
     if (!pc.behind) {
         // Light beam bursting from the opening pack seam.
         const beam = open * (1.0 - 0.35 * fan);
-        render.AddGlow(img, pc.sx, pc.sy - 6.0 * gs, (1.2 + 1.1 * beam) * gs, 255.0, 244.0, 206.0, 0.60);
+        CardRenderModule.AddGlow(img, pc.sx, pc.sy - 6.0 * gs, (1.2 + 1.1 * beam) * gs, 255.0, 244.0, 206.0, 0.60);
         var r: int64 = 0;
         while (r < 10) {
             const a = (r as float64) / 10.0 * 6.28318 + t * 2.0;
             const len = (8.0 + 22.0 * beam) * gs;
-            render.AddGlow(img, pc.sx + Math.Cos(a) * len, pc.sy - 6.0 * gs + Math.Sin(a) * len * 0.8, 1.35 * gs, 255.0, 226.0, 140.0, 0.85 * beam);
+            CardRenderModule.AddGlow(img, pc.sx + Math.Cos(a) * len, pc.sy - 6.0 * gs + Math.Sin(a) * len * 0.8, 1.35 * gs, 255.0, 226.0, 140.0, 0.85 * beam);
             r += 1;
         }
         // Sparkle burst particles.
@@ -200,7 +200,7 @@ pub fn PackFrame(text: string, t: float64, w: int64, h: int64) -> AnimFrame {
         while (sp < 14) {
             const a = (sp as float64) / 14.0 * 6.28318 + 0.6;
             const rad = (8.0 + 34.0 * fan * (0.7 + 0.3 * Math.Sin((sp as float64) * 2.1 + t * 6.0))) * gs;
-            render.AddGlow(img, pc.sx + Math.Cos(a) * rad, pc.sy + Math.Sin(a) * rad * 0.75 - 4.0 * gs, 1.0 * gs, 170.0, 240.0, 255.0, 0.88 * (0.35 + 0.65 * open));
+            CardRenderModule.AddGlow(img, pc.sx + Math.Cos(a) * rad, pc.sy + Math.Sin(a) * rad * 0.75 - 4.0 * gs, 1.0 * gs, 170.0, 240.0, 255.0, 0.88 * (0.35 + 0.65 * open));
             sp += 1;
         }
     }
@@ -221,21 +221,21 @@ pub fn InteractFrame(text: string, w: int64, h: int64) -> AnimFrame {
     sc.selectIdx = idx;
     sc.selectLift = 0.44;
     sc.selectYaw = 12.0;
-    const img = frame.ImageNew(w, h);
-    const st = render.StatsNew();
-    render.Render(img, sc, st);
-    const before = frame.CopyRgb(img);
-    const cam = render.MakeCamera(sc, w, h);
+    const img = Frame.ImageNew(w, h);
+    const st = CardRenderModule.StatsNew();
+    CardRenderModule.Render(img, sc, st);
+    const before = Frame.CopyRgb(img);
+    const cam = CardRenderModule.MakeCamera(sc, w, h);
     var gs = (h as float64) / 84.0;
     if (gs < 0.35) { gs = 0.35; }
     // Hover lift sparkles above the selected card.
     const c = sc.cards.Get(idx as int32);
-    const pr = render.ProjectPoint(cam, w, h, wm.V3(c.x, c.y + sc.selectLift + 0.95, c.z));
+    const pr = CardRenderModule.ProjectPoint(cam, w, h, Wm.V3(c.x, c.y + sc.selectLift + 0.95, c.z));
     if (!pr.behind) {
         var s: int64 = 0;
         while (s < 6) {
             const a = (s as float64) / 6.0 * 6.28318;
-            render.AddGlow(img, pr.sx + Math.Cos(a) * 8.0 * gs, pr.sy + Math.Sin(a) * 4.0 * gs, 1.1 * gs, 180.0, 244.0, 255.0, 0.88);
+            CardRenderModule.AddGlow(img, pr.sx + Math.Cos(a) * 8.0 * gs, pr.sy + Math.Sin(a) * 4.0 * gs, 1.1 * gs, 180.0, 244.0, 255.0, 0.88);
             s += 1;
         }
     }

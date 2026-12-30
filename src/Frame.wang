@@ -1,7 +1,7 @@
 // Demo3D — software framebuffer + minimal rasterizer.
 // RGB8 colour, float64 depth. Pure Wang, no FFI, no filesystem, no globals.
 
-import "Bits.wang" as bits;
+import "Bits.wang" as Bits;
 
 @Version("1")
 
@@ -200,7 +200,7 @@ pub fn FrameHash(img: Image) -> int64 {
     const total = img.w * img.h * 3;
     var i: int64 = 0;
     while (i < total) {
-        h = bits.Xor32(h, img.rgb.Get(i as int32));
+        h = Bits.Xor32(h, img.rgb.Get(i as int32));
         h = h * 1099511628211 % 9007199254740881;
         i += 1;
     }

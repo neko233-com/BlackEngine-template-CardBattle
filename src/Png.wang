@@ -1,7 +1,7 @@
 // Demo3D — pure-Wang PNG encoder (stored DEFLATE, 8-bit RGB).
 // Byte-exact, deterministic; no host FFI, no filesystem access.
 
-import "Bits.wang" as bits;
+import "Bits.wang" as Bits;
 
 @Version("1")
 
@@ -24,7 +24,7 @@ fn CrcEntry(index: int64, table: List<int64>) -> int64 {
     while (k < 8) {
         const low = c % 2;
         c = c / 2;
-        if (low == 1) { c = bits.Xor32Table(table, c, 3988292384); }
+        if (low == 1) { c = Bits.Xor32Table(table, c, 3988292384); }
         k += 1;
     }
     return c;
@@ -36,12 +36,12 @@ fn Crc32Of(data: List<int64>, table: List<int64>) -> int64 {
     const n = data.Len();
     while (i < n) {
         const byte = data.Get(i as int32);
-        const idx = bits.Xor32Table(table, c, byte) % 256;
+        const idx = Bits.Xor32Table(table, c, byte) % 256;
         const entry = CrcEntry(idx, table);
-        c = bits.Xor32Table(table, entry, c / 256);
+        c = Bits.Xor32Table(table, entry, c / 256);
         i += 1;
     }
-    return bits.Xor32Table(table, c, 4294967295);
+    return Bits.Xor32Table(table, c, 4294967295);
 }
 
 class PngWriter {
@@ -99,7 +99,7 @@ fn ZlibStored(raw: List<int64>) -> List<int64> {
 
 // rgb: width * height * 3 bytes, row-major, top row first.
 pub fn Encode(width: int64, height: int64, rgb: List<int64>) -> List<int64> {
-    const table = bits.BuildXorTable();
+    const table = Bits.BuildXorTable();
     var raw: List<int64> = List.New();
     var y: int64 = 0;
     while (y < height) {

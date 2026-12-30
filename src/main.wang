@@ -2,28 +2,28 @@ import "Logger.wang" as Logger;
 // BlackEngine template CardBattle entry point. Renders deterministic card-flip,
 // FX and 3D animation showcase shots (draw-card, pack opening, interaction).
 
-import "CardDemo.wang" as demo;
-import "Showcase.wang" as showcase;
-import "HandDemo.wang" as hand;
-import os;
+import "CardDemo.wang" as Demo;
+import "Showcase.wang" as Showcase;
+import "HandDemo.wang" as Hand;
+import OperatingSystem;
 
 @Version("1")
 
 fn main() {
     const args = Os.Args();
     if (args.Len() > 0 && args.Get(0) == "--hand") {
-        if (!hand.Replay(args)) {
+        if (!Hand.Replay(args)) {
             Logger.Error("hand replay failed. Check hand scene and atlas. Usage: --hand [--classic] [down,1,180,520 move,1,211,323 up,1,180,306]");
-            os.exit(1);
+            OperatingSystem.exit(1);
         }
         return;
     }
-    const r = demo.RunDemo(true);
+    const r = Demo.RunDemo(true);
     if (!r.ok) {
         Logger.Error("cardbattle-template failed error={r.error}");
         return;
     }
-    const s = showcase.RunShowcase(true, 270, 480);
+    const s = Showcase.RunShowcase(true, 270, 480);
     if (!s.ok) {
         Logger.Error("cardbattle-showcase failed error={s.error}");
         return;

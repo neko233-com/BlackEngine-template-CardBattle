@@ -1,34 +1,34 @@
 // Starfall portrait HUD. Cache each face once, then share the hit mask with Hand.
-import png;
-import "CardAtlas.wang" as art;
-import "Hand.wang" as hand;
-import "CardScene.wang" as scene;
-import "CardRender.wang" as render;
-import "Frame.wang" as frame;
-import "Wmath.wang" as wm;
+import Png;
+import "CardAtlas.wang" as Art;
+import "Hand.wang" as Hand;
+import "CardScene.wang" as CardSceneModule;
+import "CardRender.wang" as CardRenderModule;
+import "Frame.wang" as Frame;
+import "Wmath.wang" as Wm;
 
 @Version("1")
 
 pub class View {
-    faces: List<frame.Image>;
+    faces: List<Frame.Image>;
     costs: List<int64>;
     names: List<string>;
-    sky: frame.Image;
+    sky: Frame.Image;
 }
 
-pub fn Bake(sc: scene.Scene, scale: int64, atlas: png.Decoded) -> View {
-    const sky = frame.ImageNew(360 * scale, 640 * scale);
-    const stage = scene.DefaultScene();
+pub fn Bake(sc: CardSceneModule.Scene, scale: int64, atlas: Png.Decoded) -> View {
+    const sky = Frame.ImageNew(360 * scale, 640 * scale);
+    const stage = CardSceneModule.DefaultScene();
     stage.cards = List.New();
-    stage.eye = wm.V3(0.0, 8.0, 6.0);
-    stage.target = wm.V3(0.0, 8.0, 0.0);
+    stage.eye = Wm.V3(0.0, 8.0, 6.0);
+    stage.target = Wm.V3(0.0, 8.0, 0.0);
     stage.theme = sc.theme;
-    render.Render(sky, stage, render.StatsNew());
+    CardRenderModule.Render(sky, stage, CardRenderModule.StatsNew());
     NightSky(sky);
-    stage.eye = wm.V3(sc.eye.x, sc.eye.y, sc.eye.z);
-    stage.target = wm.V3(sc.target.x, sc.target.y, sc.target.z);
+    stage.eye = Wm.V3(sc.eye.x, sc.eye.y, sc.eye.z);
+    stage.target = Wm.V3(sc.target.x, sc.target.y, sc.target.z);
     stage.fov = sc.fov;
-    var faces: List<frame.Image> = List.New();
+    var faces: List<Frame.Image> = List.New();
     var costs: List<int64> = List.New();
     var names: List<string> = List.New();
     var i: int32 = 0;
@@ -38,17 +38,17 @@ pub fn Bake(sc: scene.Scene, scale: int64, atlas: png.Decoded) -> View {
             costs.Push(c.cost);
             names.Push(c.name);
         }
-        const face = frame.ImageNew(100 * scale, 140 * scale);
+        const face = Frame.ImageNew(100 * scale, 140 * scale);
         if (atlas.ok) {
-            art.Paint(face, c, atlas, scale);
-            Label(face, c.name, 42 * scale, 116 * scale, 2 * scale, frame.PackRgb(255, 238, 189));
+            Art.Paint(face, c, atlas, scale);
+            Label(face, c.name, 42 * scale, 116 * scale, 2 * scale, Frame.PackRgb(255, 238, 189));
         } else {
             stage.cards = List.New();
             // Every face uses the same scale, including the three enemy portraits.
-            stage.cards.Push(new scene.Card { name: c.name, cost: c.cost, power: c.power,
+            stage.cards.Push(new CardSceneModule.Card { name: c.name, cost: c.cost, power: c.power,
                 x: c.x, y: c.y, z: c.z, yaw: c.yaw, owner: 2, rarity: c.rarity,
                 style: c.style, artR: c.artR, artG: c.artG, artB: c.artB, aura: c.aura });
-            render.Render(face, stage, render.StatsNew());
+            CardRenderModule.Render(face, stage, CardRenderModule.StatsNew());
             Plate(face, c, scale);
         }
         faces.Push(face);
@@ -57,39 +57,39 @@ pub fn Bake(sc: scene.Scene, scale: int64, atlas: png.Decoded) -> View {
     return new View { faces: faces, costs: costs, names: names, sky: sky };
 }
 
-fn Pixel(img: frame.Image, x: int64, y: int64, rgb: int64) {
-    frame.Plot(img, x, y, frame.Red(rgb), frame.Green(rgb), frame.Blue(rgb));
+fn Pixel(img: Frame.Image, x: int64, y: int64, rgb: int64) {
+    Frame.Plot(img, x, y, Frame.Red(rgb), Frame.Green(rgb), Frame.Blue(rgb));
 }
 
-fn NightSky(sky: frame.Image) {
+fn NightSky(sky: Frame.Image) {
     // Grade the template's cosmic sky to midnight blue. Keep bright stars neutral.
     var y: int64 = 0;
     while (y < sky.h) {
         var x: int64 = 0;
         while (x < sky.w) {
-            const c = frame.GetPixel(sky, x, y);
-            const b = frame.Blue(c);
+            const c = Frame.GetPixel(sky, x, y);
+            const b = Frame.Blue(c);
             var star = b - 146;
             if (star < 0) { star = 0; }
-            frame.Plot(sky, x, y, b / 9 + star, 5 + b / 3 + star, 13 + b / 2 + star);
+            Frame.Plot(sky, x, y, b / 9 + star, 5 + b / 3 + star, 13 + b / 2 + star);
             x += 1;
         }
         y += 1;
     }
 }
 
-fn Line(img: frame.Image, x: int64, y: int64, ex: int64, ey: int64, col: int64) {
-    frame.DrawLine(img, x, y, ex, ey, frame.Red(col), frame.Green(col), frame.Blue(col));
+fn Line(img: Frame.Image, x: int64, y: int64, ex: int64, ey: int64, col: int64) {
+    Frame.DrawLine(img, x, y, ex, ey, Frame.Red(col), Frame.Green(col), Frame.Blue(col));
 }
 
-fn Gem(img: frame.Image, x: int64, y: int64, r: int64, col: int64) {
+fn Gem(img: Frame.Image, x: int64, y: int64, r: int64, col: int64) {
     var k: int64 = 0;
     while (k <= r) {
         Line(img, x - k, y - r + k, x + k, y - r + k, col);
-        Line(img, x - k, y + r - k, x + k, y + r - k, frame.LerpRgb(col, 0, 0.32));
+        Line(img, x - k, y + r - k, x + k, y + r - k, Frame.LerpRgb(col, 0, 0.32));
         k += 1;
     }
-    Pixel(img, x, y - r + 2, frame.LerpRgb(col, 16777215, 0.65));
+    Pixel(img, x, y - r + 2, Frame.LerpRgb(col, 16777215, 0.65));
 }
 
 // Compact 5x7 capitals. One pair of decimal digits per five-bit row.
@@ -123,7 +123,7 @@ fn Glyph(c: string) -> int64 {
     return 0;
 }
 
-fn Label(img: frame.Image, text: string, cx: int64, cy: int64, size: int64, col: int64) {
+fn Label(img: Frame.Image, text: string, cx: int64, cy: int64, size: int64, col: int64) {
     const cell = (size * 2 + 1) / 3;
     const advance = cell * 6;
     var x = cx - ((text.Len() as int64) * advance - cell) / 2;
@@ -136,8 +136,8 @@ fn Label(img: frame.Image, text: string, cx: int64, cy: int64, size: int64, col:
             var j: int64 = 4;
             while (j >= 0) {
                 if (bits % 2 == 1) {
-                    frame.FillRect(img, x + j * cell, cy - cell * 7 / 2 + row * cell, cell, cell,
-                        frame.Red(col), frame.Green(col), frame.Blue(col));
+                    Frame.FillRect(img, x + j * cell, cy - cell * 7 / 2 + row * cell, cell, cell,
+                        Frame.Red(col), Frame.Green(col), Frame.Blue(col));
                 }
                 bits = bits / 2;
                 j -= 1;
@@ -150,9 +150,9 @@ fn Label(img: frame.Image, text: string, cx: int64, cy: int64, size: int64, col:
     }
 }
 
-fn Plate(face: frame.Image, c: scene.Card, scale: int64) {
-    const gold = frame.PackRgb(249, 207, 127);
-    frame.FillRect(face, 6 * scale, 90 * scale, 88 * scale, 21 * scale, 24, 19, 46);
+fn Plate(face: Frame.Image, c: CardSceneModule.Card, scale: int64) {
+    const gold = Frame.PackRgb(249, 207, 127);
+    Frame.FillRect(face, 6 * scale, 90 * scale, 88 * scale, 21 * scale, 24, 19, 46);
     Line(face, 6 * scale, 90 * scale, 93 * scale, 90 * scale, gold);
     Line(face, 6 * scale, 110 * scale, 93 * scale, 110 * scale, gold);
     Label(face, c.name, 50 * scale, 100 * scale, 2 * scale, 16777215);
@@ -160,25 +160,25 @@ fn Plate(face: frame.Image, c: scene.Card, scale: int64) {
     Gem(face, 86 * scale, 100 * scale, 2 * scale, gold);
 }
 
-fn Card(img: frame.Image, face: frame.Image, center: hand.Pose, w: int64, h: int64, rim: int64) {
+fn Card(img: Frame.Image, face: Frame.Image, center: Hand.Pose, w: int64, h: int64, rim: int64) {
     const scale = img.w / 360;
     const hw = w * scale;
     const hh = h * scale;
-    const p = new hand.Pose { x: center.x * scale, y: center.y * scale, tilt: center.tilt };
+    const p = new Hand.Pose { x: center.x * scale, y: center.y * scale, tilt: center.tilt };
     var y = p.y - hh - 18 * scale;
     while (y <= p.y + hh + 18 * scale) {
         var x = p.x - hw - 19 * scale;
         while (x <= p.x + hw + 19 * scale) {
-            const u = hand.LocalX(p, x, y);
-            const v = hand.LocalY(p, x, y);
-            if (hand.InsideScaled(u, v, hw, hh, scale)) {
+            const u = Hand.LocalX(p, x, y);
+            const v = Hand.LocalY(p, x, y);
+            if (Hand.InsideScaled(u, v, hw, hh, scale)) {
                 const sx = (u + hw) * face.w / (hw * 2);
                 const sy = (v + hh) * face.h / (hh * 2);
-                Pixel(img, x, y, frame.GetPixel(face, sx, sy));
-            } else if (hand.InsideScaled(u, v, hw + scale, hh + scale, scale)) {
+                Pixel(img, x, y, Frame.GetPixel(face, sx, sy));
+            } else if (Hand.InsideScaled(u, v, hw + scale, hh + scale, scale)) {
                 Pixel(img, x, y, rim);
-            } else if (hand.InsideScaled(u, v - 3 * scale, hw + 3 * scale, hh + 3 * scale, scale)) {
-                Pixel(img, x, y, frame.LerpRgb(frame.GetPixel(img, x, y), 0, 0.68));
+            } else if (Hand.InsideScaled(u, v - 3 * scale, hw + 3 * scale, hh + 3 * scale, scale)) {
+                Pixel(img, x, y, Frame.LerpRgb(Frame.GetPixel(img, x, y), 0, 0.68));
             }
             x += 1;
         }
@@ -186,33 +186,33 @@ fn Card(img: frame.Image, face: frame.Image, center: hand.Pose, w: int64, h: int
     }
 }
 
-fn Socket(img: frame.Image, center: hand.Pose, col: int64, lit: bool) {
+fn Socket(img: Frame.Image, center: Hand.Pose, col: int64, lit: bool) {
     const m = img.w / 360;
-    const p = new hand.Pose { x: center.x * m, y: center.y * m, tilt: 0 };
+    const p = new Hand.Pose { x: center.x * m, y: center.y * m, tilt: 0 };
     var y = -70 * m;
     while (y < 70 * m) {
         var x = -52 * m;
         while (x < 52 * m) {
-            if (hand.InsideScaled(x, y, 48 * m, 66 * m, m)) {
+            if (Hand.InsideScaled(x, y, 48 * m, 66 * m, m)) {
                 const d = x * x + y * y;
-                var ink = frame.LerpRgb(col, 0, 0.74 + (d as float64) / ((m * m) as float64) / 44000.0);
-                if (lit) { ink = frame.LerpRgb(col, 0, 0.54); }
-                if (d >= 361 * m * m && d < 383 * m * m) { ink = frame.LerpRgb(col, 0, 0.4); }
-                if (d >= 484 * m * m && d < 508 * m * m) { ink = frame.LerpRgb(col, 0, 0.64); }
-                if (!hand.InsideScaled(x, y, 47 * m, 65 * m, m)) { ink = col; }
-                if (hand.InsideScaled(x, y, 44 * m, 62 * m, m) && !hand.InsideScaled(x, y, 44 * m - 1, 62 * m - 1, m)) {
-                    ink = frame.LerpRgb(col, 0, 0.48);
+                var ink = Frame.LerpRgb(col, 0, 0.74 + (d as float64) / ((m * m) as float64) / 44000.0);
+                if (lit) { ink = Frame.LerpRgb(col, 0, 0.54); }
+                if (d >= 361 * m * m && d < 383 * m * m) { ink = Frame.LerpRgb(col, 0, 0.4); }
+                if (d >= 484 * m * m && d < 508 * m * m) { ink = Frame.LerpRgb(col, 0, 0.64); }
+                if (!Hand.InsideScaled(x, y, 47 * m, 65 * m, m)) { ink = col; }
+                if (Hand.InsideScaled(x, y, 44 * m, 62 * m, m) && !Hand.InsideScaled(x, y, 44 * m - 1, 62 * m - 1, m)) {
+                    ink = Frame.LerpRgb(col, 0, 0.48);
                 }
                 Pixel(img, p.x + x, p.y + y, ink);
-            } else if (lit && hand.InsideScaled(x, y, 52 * m, 70 * m, m)) {
-                Pixel(img, p.x + x, p.y + y, frame.LerpRgb(col, 0, 0.46));
+            } else if (lit && Hand.InsideScaled(x, y, 52 * m, 70 * m, m)) {
+                Pixel(img, p.x + x, p.y + y, Frame.LerpRgb(col, 0, 0.46));
             }
             x += 1;
         }
         y += 1;
     }
     Gem(img, p.x, p.y, 11 * m, col);
-    Gem(img, p.x, p.y, 8 * m, frame.LerpRgb(col, 0, 0.74));
+    Gem(img, p.x, p.y, 8 * m, Frame.LerpRgb(col, 0, 0.74));
     Gem(img, p.x, p.y, 4 * m, col);
     Gem(img, p.x, p.y - 22 * m, 2 * m, col);
     Gem(img, p.x, p.y + 22 * m, 2 * m, col);
@@ -220,33 +220,33 @@ fn Socket(img: frame.Image, center: hand.Pose, col: int64, lit: bool) {
     Gem(img, p.x + 22 * m, p.y, 2 * m, col);
 }
 
-pub fn Draw(img: frame.Image, view: View, s: hand.State) {
+pub fn Draw(img: Frame.Image, view: View, s: Hand.State) {
     var y: int64 = 0;
     while (y < img.h) {
         var x: int64 = 0;
         while (x < img.w) {
-            Pixel(img, x, y, frame.GetPixel(view.sky, x, y));
+            Pixel(img, x, y, Frame.GetPixel(view.sky, x, y));
             x += 1;
         }
         y += 1;
     }
-    const gold = frame.PackRgb(249, 215, 147);
-    const mint = frame.PackRgb(88, 250, 220);
-    const rose = frame.PackRgb(255, 102, 132);
-    const white = frame.PackRgb(248, 246, 255);
-    const dim = frame.PackRgb(92, 133, 172);
+    const gold = Frame.PackRgb(249, 215, 147);
+    const mint = Frame.PackRgb(88, 250, 220);
+    const rose = Frame.PackRgb(255, 102, 132);
+    const white = Frame.PackRgb(248, 246, 255);
+    const dim = Frame.PackRgb(92, 133, 172);
     const m = img.w / 360;
     Label(img, "STARFALL", 180 * m, 30 * m, 4 * m, white);
     Gem(img, 97 * m, 30 * m, 6 * m, gold);
     Gem(img, 263 * m, 30 * m, 6 * m, gold);
     Line(img, 20 * m, 30 * m, 82 * m, 30 * m, dim);
     Line(img, 278 * m, 30 * m, 340 * m, 30 * m, dim);
-    const target = hand.Target(s.x, s.y);
-    const preview = hand.Preview(s, view.costs, s.x, s.y);
+    const target = Hand.Target(s.x, s.y);
+    const preview = Hand.Preview(s, view.costs, s.x, s.y);
     var lane: int64 = 0;
     while (lane < 3) {
-        const p = hand.Slot(lane);
-        const foe = new hand.Pose { x: p.x, y: 128, tilt: 0 };
+        const p = Hand.Slot(lane);
+        const foe = new Hand.Pose { x: p.x, y: 128, tilt: 0 };
         Card(img, view.faces.Get(lane as int32), foe, 42, 59, gold);
         Line(img, (p.x - 47) * m, 214 * m, (p.x + 47) * m, 214 * m, dim);
         Gem(img, p.x * m, 214 * m, 7 * m, gold);
@@ -257,11 +257,11 @@ pub fn Draw(img: frame.Image, view: View, s: hand.State) {
             if (preview != "play") { col = rose; }
         }
         Socket(img, p, col, lit);
-        const id = hand.Lane(s, lane);
+        const id = Hand.Lane(s, lane);
         if (id >= 0) { Card(img, view.faces.Get((id + 3) as int32), p, 42, 59, mint); }
         lane += 1;
     }
-    frame.FillRect(img, 0, 395 * m, img.w, 32 * m, 8, 18, 39);
+    Frame.FillRect(img, 0, 395 * m, img.w, 32 * m, 8, 18, 39);
     Line(img, 0, 395 * m, img.w - 1, 395 * m, dim);
     Line(img, 0, 427 * m, img.w - 1, 427 * m, dim);
     Label(img, "ENERGY", 47 * m, 411 * m, 2 * m, gold);
@@ -289,13 +289,13 @@ pub fn Draw(img: frame.Image, view: View, s: hand.State) {
     Label(img, hint, 263 * m, 411 * m, 2 * m, ink);
     var id: int64 = 0;
     while (id < s.count) {
-        if (hand.InHand(s, id) && id != s.held && id != s.focus) {
-            Card(img, view.faces.Get((id + 3) as int32), hand.Fan(s, id), 50, 70, gold);
+        if (Hand.InHand(s, id) && id != s.held && id != s.focus) {
+            Card(img, view.faces.Get((id + 3) as int32), Hand.Fan(s, id), 50, 70, gold);
         }
         id += 1;
     }
     if (s.focus >= 0) {
-        Card(img, view.faces.Get((s.focus + 3) as int32), hand.Raised(s), 56, 78, gold);
+        Card(img, view.faces.Get((s.focus + 3) as int32), Hand.Raised(s), 56, 78, gold);
     }
     if (s.held >= 0) {
         var px = s.x;
@@ -304,7 +304,7 @@ pub fn Draw(img: frame.Image, view: View, s: hand.State) {
         if (px > 308) { px = 308; }
         if (py < 72) { py = 72; }
         if (py > 565) { py = 565; }
-        const drag = new hand.Pose { x: px, y: py, tilt: 0 };
+        const drag = new Hand.Pose { x: px, y: py, tilt: 0 };
         Card(img, view.faces.Get((s.held + 3) as int32), drag, 50, 70, ink);
     }
 }

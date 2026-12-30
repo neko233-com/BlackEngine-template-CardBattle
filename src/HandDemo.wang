@@ -1,12 +1,12 @@
 import "Logger.wang" as Logger;
-import io;
-import fs;
-import png;
-import "Hand.wang" as hand;
-import "HandView.wang" as hud;
-import "CardScene.wang" as scene;
-import "Frame.wang" as frame;
-import "ImageIo.wang" as image_io;
+import IoStreams;
+import FileSystem;
+import Png;
+import "Hand.wang" as Hand;
+import "HandView.wang" as Hud;
+import "CardScene.wang" as Scene;
+import "Frame.wang" as Frame;
+import "ImageIo.wang" as ImageIo;
 
 @Version("1")
 
@@ -31,25 +31,25 @@ fn ValidEvent(arg: string) -> bool {
     return IsNumber(fields.Get(2)) && IsNumber(fields.Get(3));
 }
 
-fn Shot(view: hud.View, s: hand.State, img: frame.Image, name: string) {
-    hud.Draw(img, view, s);
+fn Shot(view: Hud.View, s: Hand.State, img: Frame.Image, name: string) {
+    Hud.Draw(img, view, s);
     const path = "build/hand/" + name + ".png";
-    image_io.SavePng(img, path);
-    const hash = frame.FrameHash(img);
-    const pixels = frame.Nonblack(img);
+    ImageIo.SavePng(img, path);
+    const hash = Frame.FrameHash(img);
+    const pixels = Frame.Nonblack(img);
     Logger.Info("hand path={path} hash={hash} pixels={pixels} status={s.status} held={s.held} lanes={s.left},{s.middle},{s.right} energy={s.energy}");
 }
 
 pub fn Replay(args: [string]) -> bool {
     var i: int32 = 1;
     var prefix = "";
-    var atlas = new png.Decoded { ok: false, code: "classic", width: 0, height: 0, data: Bytes.New(0) };
+    var atlas = new Png.Decoded { ok: false, code: "classic", width: 0, height: 0, data: Bytes.New(0) };
     if (args.Len() > 1 && args.Get(1) == "--classic") {
         i = 2;
         prefix = "classic-";
     } else {
-        const raw = fs.read_byte_buf("src/resources/starfall.png");
-        atlas = png.decode_rgba8(raw, 0, raw.Len(), 8388608, 6290064);
+        const raw = FileSystem.read_byte_buf("src/resources/starfall.png");
+        atlas = Png.decode_rgba8(raw, 0, raw.Len(), 8388608, 6290064);
         if (!atlas.ok || atlas.width < 64 || atlas.height < 64) {
             Logger.Error("starfall atlas failed code={atlas.code}");
             return false;
@@ -60,7 +60,7 @@ pub fn Replay(args: [string]) -> bool {
         if (!ValidEvent(args.Get(i))) { return false; }
         i += 1;
     }
-    const parsed = scene.ParseScene(io.read_all("src/resources/hand-scene.txt"));
+    const parsed = Scene.ParseScene(IoStreams.read_all("src/resources/hand-scene.txt"));
     if (!parsed.Ok || parsed.Data.cards.Len() != 8) { return false; }
     i = 0;
     while (i < 8) {
@@ -68,23 +68,23 @@ pub fn Replay(args: [string]) -> bool {
         if ((i < 3 && role != 1) || (i >= 3 && role != 2)) { return false; }
         i += 1;
     }
-    fs.mkdir_all("build/hand");
-    const view = hud.Bake(parsed.Data, 2, atlas);
-    const img = frame.ImageNew(720, 1280);
-    var s = hand.Deal(view.costs, 3);
+    FileSystem.mkdir_all("build/hand");
+    const view = Hud.Bake(parsed.Data, 2, atlas);
+    const img = Frame.ImageNew(720, 1280);
+    var s = Hand.Deal(view.costs, 3);
     if (args.Len() == first) {
         Shot(view, s, img, prefix + "fan");
-        s = hand.Step(s, view.costs, "down", 1, 180, 520);
-        s = hand.Step(s, view.costs, "move", 1, 211, 323);
+        s = Hand.Step(s, view.costs, "down", 1, 180, 520);
+        s = Hand.Step(s, view.costs, "move", 1, 211, 323);
         Shot(view, s, img, prefix + "drag");
-        s = hand.Step(s, view.costs, "up", 1, 180, 306);
+        s = Hand.Step(s, view.costs, "up", 1, 180, 306);
         Shot(view, s, img, prefix + "play");
         return s.middle == 2 && s.energy == 1 && s.held == -1;
     }
     i = first;
     while (i < args.Len()) {
         const e = args.Get(i).Split(",");
-        s = hand.Step(s, view.costs, e.Get(0), e.Get(1).ToI64(), e.Get(2).ToI64(), e.Get(3).ToI64());
+        s = Hand.Step(s, view.costs, e.Get(0), e.Get(1).ToI64(), e.Get(2).ToI64(), e.Get(3).ToI64());
         i += 1;
     }
     Shot(view, s, img, prefix + "replay");

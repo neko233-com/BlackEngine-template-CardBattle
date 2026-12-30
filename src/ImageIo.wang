@@ -1,9 +1,9 @@
 // Demo3D — only module that touches the filesystem for frame dumps.
 // Png.wang stays pure; this builds one hex string via Join (never += in a loop).
 
-import "Png.wang" as png;
-import "Frame.wang" as frame;
-import fs;
+import "Png.wang" as PngModule;
+import "Frame.wang" as Frame;
+import FileSystem;
 
 @Version("1")
 
@@ -14,8 +14,8 @@ fn HexPair(v: int64) -> string {
     return digits.Substr((x / 16) as int32, 1) + digits.Substr((x % 16) as int32, 1);
 }
 
-pub fn SavePng(img: frame.Image, path: string) {
-    const bytes = png.Encode(img.w, img.h, img.rgb);
+pub fn SavePng(img: Frame.Image, path: string) {
+    const bytes = PngModule.Encode(img.w, img.h, img.rgb);
     var parts: List<string> = List.New();
     var i: int64 = 0;
     const n = bytes.Len();
@@ -23,5 +23,5 @@ pub fn SavePng(img: frame.Image, path: string) {
         parts.Push(HexPair(bytes.Get(i as int32)));
         i += 1;
     }
-    fs.write_bytes(path, parts.Join(""));
+    FileSystem.write_bytes(path, parts.Join(""));
 }

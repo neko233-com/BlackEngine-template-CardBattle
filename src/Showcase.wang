@@ -1,11 +1,11 @@
 import "Logger.wang" as Logger;
 // Showcase runner: deterministic 3D animation frames (draw-card, pack opening, select pose).
 
-import io;
-import "ImageIo.wang" as image_io;
-import "CardScene.wang" as scene;
-import "Frame.wang" as frame;
-import "Anim.wang" as anim;
+import IoStreams;
+import "ImageIo.wang" as ImageIo;
+import "CardScene.wang" as Scene;
+import "Frame.wang" as Frame;
+import "Anim.wang" as Anim;
 
 @Version("1")
 
@@ -26,8 +26,8 @@ fn FailShow(error: string) -> ShowReport {
 }
 
 pub fn RunShowcase(verbose: bool, w: int64, h: int64) -> ShowReport {
-    const text = io.read_all("src/resources/default-scene.txt");
-    const parsed = scene.ParseScene(text);
+    const text = IoStreams.read_all("src/resources/default-scene.txt");
+    const parsed = Scene.ParseScene(text);
     if (!parsed.Ok) { return FailShow(parsed.Error); }
     var paths: List<string> = List.New();
     var hashes: List<int64> = List.New();
@@ -39,14 +39,14 @@ pub fn RunShowcase(verbose: bool, w: int64, h: int64) -> ShowReport {
         var t = 0.15;
         if (di == 1) { t = 0.52; }
         if (di == 2) { t = 0.90; }
-        const fr = anim.DrawFrame(text, t, w, h);
+        const fr = Anim.DrawFrame(text, t, w, h);
         var num = "1";
         if (di == 1) { num = "2"; }
         if (di == 2) { num = "3"; }
         const path = "build/shots/cardbattle-draw-" + num + ".png";
-        image_io.SavePng(fr.img, path);
+        ImageIo.SavePng(fr.img, path);
         paths.Push(path);
-        const fh = frame.FrameHash(fr.img);
+        const fh = Frame.FrameHash(fr.img);
         drawHashes.Push(fh);
         hashes.Push(fh);
         totalSparks += fr.sparks;
@@ -59,25 +59,25 @@ pub fn RunShowcase(verbose: bool, w: int64, h: int64) -> ShowReport {
         var t = 0.12;
         if (pi == 1) { t = 0.55; }
         if (pi == 2) { t = 0.92; }
-        const fr = anim.PackFrame(text, t, w, h);
+        const fr = Anim.PackFrame(text, t, w, h);
         var num2 = "1";
         if (pi == 1) { num2 = "2"; }
         if (pi == 2) { num2 = "3"; }
         const path = "build/shots/cardbattle-pack-" + num2 + ".png";
-        image_io.SavePng(fr.img, path);
+        ImageIo.SavePng(fr.img, path);
         paths.Push(path);
-        const ph2 = frame.FrameHash(fr.img);
+        const ph2 = Frame.FrameHash(fr.img);
         packHashes.Push(ph2);
         hashes.Push(ph2);
         totalSparks += fr.sparks;
         pi += 1;
     }
     // Interactive selected-card pose.
-    const sel = anim.InteractFrame(text, w, h);
+    const sel = Anim.InteractFrame(text, w, h);
     const selPath = "build/shots/cardbattle-interact.png";
-    image_io.SavePng(sel.img, selPath);
+    ImageIo.SavePng(sel.img, selPath);
     paths.Push(selPath);
-    hashes.Push(frame.FrameHash(sel.img));
+    hashes.Push(Frame.FrameHash(sel.img));
     totalSparks += sel.sparks;
     const drawDiffer = drawHashes.Get(0) != drawHashes.Get(1) && drawHashes.Get(0) != drawHashes.Get(2) && drawHashes.Get(1) != drawHashes.Get(2);
     const packDiffer = packHashes.Get(0) != packHashes.Get(1) && packHashes.Get(0) != packHashes.Get(2) && packHashes.Get(1) != packHashes.Get(2);
