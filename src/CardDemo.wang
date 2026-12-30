@@ -3,6 +3,7 @@ import "Logger.wang" as Logger;
 // flip states (rest pose and mid-flip sweep), dump PNG shots.
 
 import IoStreams;
+import FileSystem;
 import "Frame.wang" as Frame;
 import "ImageIo.wang" as ImageIo;
 import "CardScene.wang" as CardSceneModule;
@@ -85,6 +86,7 @@ pub fn RunDemo(verbose: bool) -> DemoReport {
     var totalLaneFx: int64 = 0;
     var totalGlobalFx: int64 = 0;
     var totalSelect: int64 = 0;
+    FileSystem.mkdir_all("build/shots");
     var k: int32 = 0;
     while (k < states.Len()) {
         const img = Frame.ImageNew(SHOT_W, SHOT_H);
