@@ -4,7 +4,7 @@ import "../src/Resources.wang" as Res;
 @Test
 fn manifest_and_scene_validate(){
     Assert(Res.ValidateManifest(Res.ManifestJson()).Ok);
-    Assert(Res.ManifestJson().Contains("\"version\":\"0.5.0\""));
+    Assert(Res.ManifestJson().Contains("\"version\":\"0.5.1\""));
     Assert(Res.ManifestJson().Contains("spider-silk"));
     Assert(Res.ManifestJson().Contains("pixel-card-face"));
     Assert(Res.ManifestJson().Contains("booster-pack-face"));
@@ -16,7 +16,7 @@ fn manifest_and_scene_validate(){
     Assert(Res.ManifestJson().Contains("pack-opening-animation"));
     Assert(Res.ManifestJson().Contains("portrait-9-16-layout"));
     Assert(Res.ManifestJson().Contains("vertical-three-lane"));
-    Assert(IoStreams.read_all("src/resources/manifest.json").Contains("\"version\": \"0.5.0\""));
+    Assert(IoStreams.read_all("src/resources/manifest.json").Contains("\"version\": \"0.5.1\""));
     Assert(IoStreams.read_all("src/resources/manifest.json").Contains("spider-card-face"));
     Assert(IoStreams.read_all("src/resources/manifest.json").Contains("pixel-card-face"));
     Assert(IoStreams.read_all("src/resources/manifest.json").Contains("frame-aura-toxic"));
